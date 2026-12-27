@@ -59,7 +59,7 @@ As dez integrações ficam em [integrations.lock](profile/integrations.lock). O 
 
 ## Estado em 2026-12-26
 
-Implementado e coberto por testes simulados. Nada disto foi visto em sessão gráfica.
+Implementado e coberto por testes simulados. Em 2026-12-26 nada disto tinha sido visto em sessão gráfica.
 
 - [x] Barra ativa e inativa distintas, com cores do tema.
 - [x] Atalhos para visão geral, mostrar a mesa e Spotlight, que antes dependiam de gesto ou não tinham entrada.
@@ -71,11 +71,13 @@ Implementado e coberto por testes simulados. Nada disto foi visto em sessão gr�
 - [x] `--install` sem opcionais e `--install-all` com todos.
 - [x] Dependências instaladas com `omarchy pkg add` a partir de `profile/packages.lock`, autorizadas por `pkexec`.
 - [x] `--disable` e `--enable` sem recompilar.
+- [x] Reutilização automática dos componentes prontos após falha de compilação ou de ativação.
+- [x] Confirmação para reiniciar a máquina depois de instalar ou restaurar o perfil.
 - [x] Saída do `--dry-run` em seções.
 
 A confirmar em sessão:
 
-- [ ] `--install-all` de ponta a ponta. A compilação dos opcionais nunca foi executada, e a falha de um deles cancela a instalação.
+- [ ] `--install-all` de ponta a ponta. Confirmar a ativação na sessão após recuperar os componentes compilados.
 - [ ] `--disable` seguido de `--enable` com os módulos nativos carregados.
 
 - [ ] Regra `hyprbars:title_color` por foco e legibilidade em temas claros e escuros.
@@ -84,6 +86,20 @@ A confirmar em sessão:
 - [ ] Player ativo entre Dynamic Island, Glass Player, OmaWidgets, Devices e Audio Control.
 - [ ] Quem escreve telas entre Lacquer, OmaSettings, painel do Omarchy e HyprDynamicMonitors.
 - [ ] Licença do hypr-kinetic-scroll, que não publica arquivo de licença.
+
+## Sessão real em 2026-12-27
+
+Um monitor 1600×900, pelas capturas em `docs/media`. Atalhos enviados por teclado virtual (uinput).
+
+Visto funcionando: barras de título, dock, menu global, encaixe em metades e área útil, Launchpad, notificação do Super+L.
+
+Falhas e pendências:
+
+- [ ] Super+crase e Super+Shift+crase colidiam com o console Quake do Omarchy (keycode 49). Trocados por Super+E e Super+Shift+E. Falta confirmar os novos atalhos em sessão.
+- [ ] Na visão geral (HyMission), as barras de título ficam no lugar enquanto as janelas encolhem.
+- [ ] Ocupar a área útil deixa a base da janela sob o dock.
+- [ ] Super+D não disparou pelo teclado virtual, embora `desktop.py desktop` funcione. Confirmar no teclado físico.
+- [ ] O menu global mostrou "Discord" para um terminal com app-id desconhecido (`demo-term`).
 
 ## Antes de ampliar a implementação
 
@@ -184,7 +200,8 @@ Para cada item, descrever uma tarefa reproduzível, o resultado esperado e o que
 ### Navegação
 
 - [ ] Especificar a visão geral de todas as janelas e a do aplicativo ativo, inspiradas no Exposé.
-- [ ] Definir a visão geral das áreas de trabalho inspirada no Spaces e a transferência de janelas por arrastar e soltar.
+- [x] Integrar o [Spaces](https://github.com/tornikegomareli/omarchy-spaces) à barra no lugar de `omarchy.workspaces` e o Launchpad para a grade de aplicativos.
+- [ ] Testar a troca por rolagem e o foco pela prévia do Spaces nos modos flutuante e mosaico. Conferir a numeração em dois monitores. Conferir busca, paginação e abertura no Launchpad pelo ODock e pelo teclado.
 - [ ] Definir cantos ativos (*Hot Corners*), alternância entre aplicativos e a ação de mostrar a área de trabalho e voltar.
 
 ### Shell

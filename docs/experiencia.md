@@ -20,8 +20,8 @@ São fontes secundárias. Não encontrei a Human Interface Guidelines da época.
 | Minimizar e restaurar | Para o Dock | Botão, Super+M, dock nativo | Restaurar a janela exata | Geometria e foco recuperados |
 | Maximizar | Botão de zoom alterna tamanhos | Maximiza, desfeito se outra janela abrir | Manter o nativo | Restaurar volta à geometria anterior |
 | Ocultar aplicativo | Cmd-H | Não há | Menu do dock e menu global | Só o app escolhido some e volta inteiro |
-| Ver todas as janelas | Exposé | Não há | HyMission, Super+crase | Todas alcançáveis, inclusive em outra tela |
-| Ver workspaces | Spaces | Indicador na barra | Visão geral com arrastar | Mover janela entre workspaces pelo mouse |
+| Ver todas as janelas | Exposé | Não há | HyMission, Super+E | Todas alcançáveis, inclusive em outra tela |
+| Ver workspaces | Spaces | Indicador na barra | Spaces com ícones e prévias por monitor | Focar uma janela de outro workspace pela prévia na barra |
 | Mostrar a mesa | F11 | Não há | Super+D ou três dedos para baixo | Janelas já minimizadas não reaparecem |
 | Alternar apps | Cmd-Tab, Cmd-crase | Alternador nativo por janela | Alt+Tab por aplicativo | Recupera app oculto |
 

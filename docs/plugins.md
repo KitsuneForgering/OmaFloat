@@ -18,7 +18,7 @@ Revisões consultadas em 2026-12-26. "M" é informação do mantenedor, "C" é l
 
 Há dois projetos chamados Vetro. Avaliei o voltado ao Omarchy, a confirmar. A distribuição do catálogo está no [repositório do marketplace](https://github.com/omacom/omarchy-plugin-marketplace): cada publicação é revisada por commit, mas isso não garante compatibilidade.
 
-A seleção experimental de 24 entradas em [plugins.lock](../plugins.lock) ainda não tem avaliação individual.
+A seleção experimental de [plugins.lock](../plugins.lock) tem 26 entradas. A validação dos manifestos não cobre o comportamento dos plugins em sessão.
 
 ## Hyprbars: viabilidade
 
@@ -52,7 +52,7 @@ Limites por configuração: não há menu de contexto, nem reordenação de bot�
 
 ## Componentes selecionados
 
-Lidos no código das revisões de [plugins.lock](../plugins.lock) em 2026-12-26. Nenhum foi executado em sessão. As dependências de compilação estão no [README](../README.md#compatibilidade).
+Lidos no código das revisões de [plugins.lock](../plugins.lock) em 2026-12-26 e 2026-12-27. As dependências de compilação estão no [README](../README.md#compatibilidade).
 
 | Componente | Licença | O que usa e o que disputa |
 | --- | --- | --- |
@@ -66,6 +66,8 @@ Lidos no código das revisões de [plugins.lock](../plugins.lock) em 2026-12-26.
 | ODock | MIT | Layer `omarchy-odock`, sem zona exclusiva, desvia das janelas |
 | Oma Top Menu | MIT | IPC próprio, ponte de menu global |
 | Spotlight | MIT | Overlay `spotlight-overlay`, sem atalho próprio |
+| [Spaces](https://github.com/tornikegomareli/omarchy-spaces) | MIT | Widget da barra com ícones e prévias de janelas. Substitui `omarchy.workspaces` à direita da barra. Preserva as opções existentes ou ativa `perMonitor` na primeira instalação |
+| [Launchpad](https://github.com/AndyWeiBoan/omarchy-launchpad) | MIT | Grade de aplicativos com busca. Usa ImageMagick para o fundo temporário, AppLibrary para abrir aplicativos e, quando disponível, para removê-los após confirmação |
 | Desktop Icons | MIT | Layer `desktop-icons` |
 | Notify Center | MIT | Servidor `org.freedesktop.Notifications`, por isso o nativo é desativado |
 | OmaWidgets | MIT | Layers sem zona exclusiva, MPRIS |

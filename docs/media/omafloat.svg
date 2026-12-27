@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="OmaFloat">
+  <rect width="64" height="64" rx="14" fill="#1a1b26"/>
+  <rect x="9" y="12" width="34" height="28" rx="5" fill="#414868"/>
+  <rect x="21" y="24" width="34" height="28" rx="5" fill="#c0caf5"/>
+  <path d="M21 29a5 5 0 0 1 5-5h24a5 5 0 0 1 5 5v4H21z" fill="#7aa2f7"/>
+  <circle cx="27" cy="28.5" r="2" fill="#1a1b26"/>
+  <circle cx="34" cy="28.5" r="2" fill="#1a1b26"/>
+</svg>

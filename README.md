@@ -1,132 +1,210 @@
+<p align="center">
+  <img src="docs/media/omafloat.svg" alt="" width="72" height="72">
+</p>
+
 # OmaFloat
 
-Perfil experimental de janelas flutuantes para o Omarchy com shell Quickshell e Hyprland em Lua. O perfil usa o posicionamento em cascata do Omarchy e ativa encaixe de janelas.
+A floating-window profile for [Omarchy](https://omarchy.org). Windows open floating with title bars, sit next to a dock and a global menu, and can be snapped from the keyboard. Super+L switches the whole desktop back to tiling.
 
-**Super+L alterna o desktop inteiro entre flutuante e mosaico (`dwindle`).** A instalação começa em flutuante. A escolha permanece ao mudar de workspace, conectar outra tela, recarregar o Hyprland e entrar novamente. Ela vale para os workspaces numerados atuais e futuros. Se o menu Appearance > Workspace Layout do Omarchy mudar o padrão, o próximo Super+L parte dele, e de `scrolling` volta para flutuante. Áreas especiais e nomeadas seguem o comportamento do Omarchy.
+It is an optional layer on top of Omarchy. Your themes, native apps and most shortcuts stay, and one command takes you back.
 
-Enquanto o perfil estiver ativo, as exceções numéricas ficam no backup. O atalho substitui o ciclo local de três layouts. O perfil desativa os atalhos padrão Super+Alt+L e XF86Display para esse ciclo e bloqueia a troca local pelo clique no workspace ativo. Super+T continua controlando uma janela individual. A desinstalação restaura os atalhos e os layouts anteriores.
+**This first version is experimental.** It has been tried on one machine with one 1600×900 monitor. Read [known issues](#known-issues) before installing.
 
-## Como usar
+![Three floating windows with title bars on an Omarchy desktop, with a global menu at the top and a dock at the bottom](docs/media/desktop.png)
 
-Na raiz deste repositório, disponibilize o comando no terminal atual e confira o plano.
+## What you get
 
-```bash
-export PATH="$PWD:$PATH"
-omafloat --dry-run
-```
+- Floating windows by default, with close, maximize and minimize controls in the title bar
+- A dock, a global menu and a workspace indicator that shows the apps on each workspace
+- Keyboard snapping to the left half, right half or the whole usable area
+- A window overview, an application grid and a Spotlight-style search
+- One shortcut to switch between floating and tiling, remembered across reboots
+- A reversible install: `--disable` and `--uninstall` restore your previous setup
 
-| Comando | Efeito |
-| --- | --- |
-| `omafloat --install` | Instala e ativa o perfil, sem os opcionais |
-| `omafloat --install-all` | Instala e ativa o perfil com os dez opcionais |
-| `omafloat --disable` | Volta ao Omarchy de antes, com os três modos de layout, e guarda o que foi compilado |
-| `omafloat --enable` | Religa o perfil desativado sem baixar nem recompilar |
-| `omafloat --uninstall` | Volta ao Omarchy de antes e encerra o perfil |
-| `--dry-run` | Mostra o plano sem alterar nada. Combina com `--install-all` e `--with` |
+## See it work
 
-Instale na sessão gráfica como usuário normal, sem `sudo`, e salve o trabalho antes. Plugins nativos executam dentro do compositor e uma falha pode encerrar a sessão. Revise as origens em [plugins.lock](plugins.lock) antes de ativá-las.
+![Focus moving between three floating windows, then two of them snapping side by side and one filling the screen](docs/media/demo.gif)
 
-Antes de compilar, o instalador pede os pacotes que faltam, a partir de [packages.lock](profile/packages.lock). A autorização é pedida por `pkexec`, não por `sudo`: os pacotes oficiais passam por `omarchy pkg add` e o `pipeasio`, que vem do AUR sem revisão fixada, por `yay --sudo pkexec`. Os pacotes instalados ficam registrados em `packages-installed.txt` na pasta de estado e **não são removidos** na desinstalação.
+[Watch the same demo as MP4](docs/media/demo.mp4) (11 seconds, no audio). It was recorded on a live session. The snap shortcuts were sent by a virtual keyboard; window placement and focus changes were scripted.
 
-`--enable` exige os mesmos `plugins.lock` e `integrations.lock` da instalação. Se mudaram, use `--install`. Ele recupera os ajustes dos painéis do perfil salvos em arquivos próprios, como o Spotlight. Opções gravadas dentro de `shell.json`, como as do dock, voltam ao padrão do perfil.
+![The application grid filtered by the word "oma"](docs/media/launchpad.png)
 
-Em um TTY, também funciona usar `./omafloat --uninstall` na raiz do projeto. Guarde este checkout enquanto o perfil estiver instalado. Para trocar de revisão, desinstale antes de atualizar o checkout e reinstalar. Atualizar os plugins individualmente pode invalidar os adaptadores locais.
+## Requirements
 
-## Integrações opcionais
+- Omarchy `4.6.3-1` with Hyprland `0.57.2` and `omarchy-hyprland-titlebars`. The installer checks the revision, headers and ABI before activating anything. Other versions need the manifest to be reviewed again.
+- Python 3, Git, Make, CMake, a C++23 compiler, pkg-config, Go 1.25 or newer, Hyprland headers, and the build dependencies of the modules (Lua, GTK4, libadwaita, gtk4-layer-shell, wayland-scanner)
+- A healthy graphical session with Omarchy's `hyprbars` module. If other native modules are loaded, the installer stops before changing anything, because Hyprland does not report enough to reload them safely.
+- Managed files must be regular files, and the configuration and backup folders must be on the same filesystem
 
-Selecione as ferramentas na instalação. Por exemplo, para adicionar uma prateleira de arquivos, miniaturas e ícones legados na bandeja, execute na raiz do repositório após ajustar o PATH.
+The installer asks for missing packages from [packages.lock](profile/packages.lock) through `pkexec`, never `sudo`. Official packages go through `omarchy pkg add`. `pipeasio` comes from the AUR through `yay --sudo pkexec`, without a pinned revision. Installed packages are listed in `packages-installed.txt` in the state folder and are **not removed** on uninstall.
 
-```bash
-omafloat --dry-run --with ripdrag,dethumb,xembsni
-omafloat --install --with ripdrag,dethumb,xembsni
-omafloat --tool ripdrag
-```
+## Install
 
-O instalador reutiliza ferramentas locais quando disponíveis. Para as demais, usa as revisões de [integrations.lock](profile/integrations.lock) em uma pasta privada do perfil. Yabridge e PipeASIO vêm dos pacotes do sistema. O comando `--tool` também aceita ferramentas disponíveis no sistema fora do perfil. Para alterar a seleção de uma instalação existente, desinstale e reinstale com a lista desejada.
-
-| Nome em `--with` | Uso e limites |
-| --- | --- |
-| [wnfp](https://github.com/Camstraps/wine-native-file-picker) | `omafloat --tool wnfp wine programa.exe` usa o seletor de arquivos do portal só nesse processo. O projeto desaconselha o uso em jogos com anti-cheat ou competitivos. |
-| [xembsni](https://github.com/jmylchreest/xembsni) | Converte ícones de bandeja XEmbed em StatusNotifierItem. Inicia com a sessão quando selecionado. |
-| [xwaylandvideobridge](https://github.com/KDE/xwaylandvideobridge) | `omafloat --tool xwaylandvideobridge` inicia a ponte sob demanda. Aceita a instalação nativa ou Flatpak. A janela a compartilhar é escolhida pelo usuário. |
-| [heroic](https://github.com/flatrick/heroic_wine_xdg-open) | `omafloat --tool heroic ID --dry-run 'meuapp://teste'` mostra o comando para o app no Heroic. Para registrar um protocolo, use a opção abaixo. |
-| [yabridge](https://github.com/robbert-vdh/yabridge) | Com `yabridge` e `yabridgectl` instalados, `omafloat --tool yabridge` mostra o estado. Argumentos como `add` e `sync` são repassados ao yabridgectl. |
-| [ripdrag](https://github.com/nik012003/ripdrag) | File Shelf no menu genérico aceita arquivos e permite arrastá-los de volta. `omafloat --tool ripdrag arquivo.pdf` oferece o arquivo para arrastar. |
-| [wl-clip-persist](https://github.com/Linus789/wl-clip-persist) | Mantém a cópia regular após o fechamento do aplicativo, com limite de 16 MiB e filtro para a indicação de senha do KDE. Outros dados sensíveis ainda podem persistir. |
-| [gtk-nocsd](https://codeberg.org/MorsMortium/GTK-NoCSD) | `omafloat --tool gtk-nocsd aplicativo` aplica a biblioteca apenas ao programa lançado e seus filhos. Pode interferir em controles embutidos na barra de título. |
-| [pipeasio](https://github.com/M0n7y5/pipeasio) | Com o driver instalado, `omafloat --tool pipeasio` abre as configurações ou lista alvos. `omafloat --tool pipeasio register "$HOME/.wine-audio"` registra explicitamente em um prefixo inicializado. |
-| [dethumb](https://github.com/sachesi/dethumb) | Registra miniaturas de .desktop e .exe em gerenciadores compatíveis. Uso direto com `omafloat --tool dethumb app.exe icone.png 128`. |
-
-### Protocolos do Heroic
+Native plugins run inside the compositor, so a crash can end your session. Save your work and review the sources in [plugins.lock](plugins.lock) first. Run this in your graphical session as your normal user:
 
 ```bash
-omafloat --install --with ripdrag --heroic-protocol meuapp=123
+git clone https://github.com/KitsuneForgering/OmaFloat.git
+cd OmaFloat
+./omafloat --dry-run    # preview, changes nothing
+./omafloat --install
 ```
 
-Substitua `123` pelo nome do arquivo em `~/.config/heroic/GamesConfig/`, sem a extensão .json. A opção inclui `heroic` automaticamente e pode ser repetida. O registro cria uma entrada de aplicativo por protocolo e atualiza o cache do desktop. A preferência de um manipulador já definido é preservada.
+When it finishes, the desktop is in floating mode and the terminal asks whether to reboot. Press Enter to do it later with `omarchy system reboot`.
 
-### Dependências e reversão
+Keep this folder while the profile is installed.
 
-As ferramentas em Rust usam Cargo e os arquivos de dependências de cada projeto. O ripdrag precisa de GTK4. GTK-NoCSD usa Make e os headers de libadwaita. A compilação do WNFP exige MinGW para 32 e 64 bits e winebuild. O uso exige bubblewrap e um portal de arquivos. O XWayland Video Bridge precisa de Qt6, KF6, ECM, KPipeWire e XCB para compilar. Heroic requer jq e, para registros, desktop-file-utils.
+Running `./omafloat` with no options opens an interactive menu. It asks before applying changes: `y` or `yes` confirms, Enter cancels, `0` goes back or exits.
 
-Quando selecionados, xembsni e wl-clip-persist usam serviços temporários do usuário vinculados à sessão gráfica. Se o processo já estiver ativo, o perfil evita uma segunda instância. A reversão encerra as unidades próprias e remove os registros que criou, preservando registros editados. Instalações externas e operações explícitas de `--tool`, como registrar um driver no Wine ou sincronizar plugins de áudio, têm ciclo de vida independente.
+**If the installation fails, run the same command again.** Each component is cached in `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat/build-cache/` as soon as it builds, and the cache survives rollback and uninstall. The installer prints `Reusing` for each one it recovers, after checking its source, revision, build method, architecture, contents, permissions and, for Hyprland modules, ABI. Anything missing or damaged is built again. Shell plugins are downloaded and validated on every install.
 
-## Compatibilidade
+## Go back
 
-- Referência local para a prévia: pacote `omarchy 4.6.3-1` (o arquivo `/usr/share/omarchy/version` ainda diz `4.0.0.alpha`), Hyprland `0.57.2`, pacote `omarchy-hyprland-titlebars`. O instalador confere a revisão, os headers e a ABI antes de ativar o perfil. Outra versão precisa de uma nova avaliação do manifesto.
-- São necessários Python 3, Git, Make, CMake, compilador C++23, pkg-config, Go 1.25 ou superior, headers do Hyprland e dependências de compilação dos módulos, incluindo Lua, GTK4, libadwaita, gtk4-layer-shell e wayland-scanner. O instalador não usa `sudo`. Para instalar pacotes usa `pkexec`, e a prévia lista os que faltam. A compilação é a verificação final das bibliotecas.
-- A instalação exige uma sessão saudável, com o módulo `hyprbars` do Omarchy. Se outros módulos nativos estiverem carregados, o instalador para antes de mudar o perfil. O inventário do Hyprland não fornece caminhos suficientes para recarregá-los com segurança.
-- Os arquivos gerenciados precisam ser arquivos regulares. Os diretórios de configuração e backup precisam estar no mesmo sistema de arquivos para mover os plugins sem copiar por cima de outra versão. A shell e o Trackpad usam caminhos em `~/.config`.
+```bash
+./omafloat --disable      # previous Omarchy setup, keeps the build
+./omafloat --enable       # turn it on again, no rebuild
+./omafloat --uninstall    # previous Omarchy setup, ends the profile
+```
 
-## O que muda
+These also work from a TTY if the graphical session is broken. After an abrupt interruption, use `--uninstall`.
 
-1. O instalador baixa as revisões fixadas em área temporária. Valida 18 manifestos da shell, adapta ODock, Oma Top Menu e AltTab e compila HyMission, rolagem cinética, Confined Floats, HyprGlass e HyprDynamicMonitors.
-2. Salva o inventário e os arquivos gerenciados. Desativa os plugins de terceiros anteriores e os componentes nativos de dock, notificações e áudio que ganham substitutos. Preserva os demais serviços internos, inclusive bloqueio e autenticação.
-3. Move o diretório anterior de plugins inteiro para o backup, incluindo plugins inativos, cópias locais e alterações sem commit. Ativa o novo conjunto. Personaliza o titlebars já instalado com título central e botões à esquerda. Mantém os temas, ações de janela e exclusões de decorações do Omarchy.
-4. Confere os registros da shell e os erros de configuração. Uma falha detectada durante a ativação inicia o rollback. Se o processo for interrompido abruptamente, use `--uninstall`. A cada login, o carregador verifica novamente a ABI. Módulos incompatíveis ficam desligados.
+`--enable` needs the same `plugins.lock` and `integrations.lock` as the install; if they changed, use `--install`. It restores panel settings saved in their own files, such as Spotlight's. Options stored inside `shell.json`, such as the dock's, return to the profile defaults.
 
-O HyprDynamicMonitors fica em `~/.config/omafloat/hyprdynamicmonitors`. O perfil não inicia um segundo gerenciador de monitores sem um layout definido para o hardware. O Clamshell fica disponível no painel, com a política de tampa controlada pelo plugin. Ativar esse modo pode manter o laptop ligado com a tampa fechada.
+## Shortcuts
 
-## Atalhos e aparência
-
-| Atalho | Ação |
+| Shortcut | Action |
 | --- | --- |
-| Super+crase | Todas as janelas (HyMission) |
-| Super+D | Mostrar ou recuperar a mesa |
-| Super+Shift+crase | Spotlight |
-| Super+Ctrl+Alt+esquerda / direita | Encaixar a janela flutuante em uma metade |
-| Super+Ctrl+Alt+cima | Ocupar a área útil |
+| Super+L | Switch the desktop between floating and tiling |
+| Super+E | All windows (overview). See [known issues](#known-issues) |
+| Super+Shift+E | Spotlight |
+| Super+Alt+Space | Application grid |
+| Super+D | Show the desktop, or bring the windows back |
+| Super+Ctrl+Alt+Left / Right | Snap the floating window to a half |
+| Super+Ctrl+Alt+Up | Fill the screen |
+| Super+T | Float or tile one window (Omarchy) |
 
-A barra da janela sem foco assume o fundo do tema e o título fica esmaecido. `omafloat --effects reduced` desliga animações, desfoque e HyprGlass. `omafloat --effects full` volta à configuração normal.
+Super+L applies to all numbered workspaces, including future ones and new monitors. The choice survives reloads and logins. Special and named workspaces keep Omarchy's behavior. If you change the default in Appearance > Workspace Layout, the next Super+L starts from that, and `scrolling` goes back to floating.
 
-## Gestos e aplicativos
+While the profile is active it replaces Omarchy's three-layout cycle: Super+Alt+L, the XF86Display key and clicking the active workspace no longer cycle layouts. Per-workspace layout exceptions are kept in the backup and restored on uninstall.
 
-| Ação | Comportamento previsto |
+## Known issues
+
+- Super+E and Super+Shift+E have not been pressed in a live session yet.
+- In the overview, title bars stay where they were while the windows shrink.
+- Fill the screen places the bottom of the window under the dock.
+- Super+D is not confirmed. The command behind it hides and restores windows, but the shortcut did not trigger it when sent by the test's virtual keyboard.
+- Not yet tried in a live session: touchpad gestures, multiple or scaled monitors, lid handling, the optional integrations, and a full disable, enable and uninstall cycle.
+- Occasional flicker has no confirmed cause. Compare `--effects standard` with `--effects reduced`.
+- [hypr-kinetic-scroll](plugins.lock) does not publish a license file.
+
+The automated tests simulate Hyprland and the desktop services. [todo.md](todo.md) (in Portuguese) tracks what is still open.
+
+## Commands
+
+| Command | Effect |
 | --- | --- |
-| Dois dedos | Rolagem cinética |
-| Três dedos para cima / baixo | HyMission / mostrar ou recuperar o desktop |
-| Quatro dedos para os lados | Workspace anterior / seguinte |
-| Arrasto com três dedos e pinça | Arrasto pelo Trackpad em hardware compatível e zoom a cargo do aplicativo |
-| Alt+Tab e Alt+grave | Alternar entre aplicativos e entre janelas do aplicativo |
-| Fechar / minimizar | Afetar a janela escolhida e respeitar o comportamento do aplicativo ao fechar a última janela |
-| Ocultar / mostrar todas | Guardar as janelas visíveis do aplicativo por workspace ou recuperar o grupo, inclusive minimizadas |
-| Ativar | Recuperar o grupo oculto, trazer a janela minimizada ao workspace atual, focar e pôr na frente |
-| Sair | Pedir a ação `quit` quando anunciada via GApplication. Caso contrário, orientar o uso do menu nativo |
+| `omafloat`, `omafloat --menu` | Open the interactive menu (without a terminal, `omafloat` prints help) |
+| `omafloat --install` | Install and activate the base profile |
+| `omafloat --install-all` | Install with all ten optional integrations |
+| `omafloat --disable` | Restore Omarchy, keep the build |
+| `omafloat --enable` | Turn a disabled profile back on |
+| `omafloat --uninstall` | Restore Omarchy and end the profile |
+| `omafloat --effects standard\|reduced\|full` | Choose the visual effects |
+| `--dry-run` | Show the plan without changing anything; works with `--install-all` and `--with` |
 
-Os gestos de três e quatro dedos da tabela só são registrados quando os gestos padrão do Omarchy estão ligados. Com `omarchy_default_gestures = false`, os seus gestos ficam como estão.
+To drop the `./` prefix in the current terminal, run `export PATH="$PWD:$PATH"` in the project folder.
 
-O dock, o menu genérico e o alternador usam [ações compartilhadas](profile/desktop.py). Menus exportados pelos próprios aplicativos permanecem nativos. A identidade do grupo usa a classe inicial ou a classe atual como aproximação. O modo de foco no menu genérico alterna o não perturbe do Notify Center. Os [demais recursos e testes em hardware](todo.md) seguem em aberto.
+### Effects
 
-## Backup e recuperação
+| Level | Behavior |
+| --- | --- |
+| `standard` (default) | Omarchy's effects, without HyprGlass or Dynamic Island glass |
+| `reduced` | Also turns off Hyprland animations and blur |
+| `full` | Loads HyprGlass and turns on Dynamic Island glass |
 
-A pasta de estado é `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat`. O arquivo `active.json` indica qual diretório `backup-*` pertence à instalação ativa. Cada diretório contém o inventário, o manifesto usado e os arquivos anteriores em `before/`.
+The choice persists across sessions.
 
-Na reversão, `~/.config/hypr/monitors.lua` não é sobrescrito: se mudou desde a instalação, o comando informa onde está o original. Os plugins originais voltam ao caminho anterior. As configurações e os plugins do perfil removido ficam em `after/` para recuperar edições posteriores manualmente. Esses arquivos podem conter dados pessoais e ocupar espaço. A restauração cobre os caminhos listados por `--dry-run`. Ela não reverte pacotes do sistema, contas, dados de aplicativos, caches nem alterações que plugins façam fora desses caminhos. Sem IPC, os arquivos são restaurados e a sessão precisa ser reiniciada.
+## Optional integrations
 
-## Verificação
+Choose them at install time:
+
+```bash
+./omafloat --dry-run --with ripdrag,dethumb,xembsni
+./omafloat --install --with ripdrag,dethumb,xembsni
+./omafloat --tool ripdrag
+```
+
+Tools already on your system are reused. The rest are built from the revisions in [integrations.lock](profile/integrations.lock) into a private folder. Yabridge and PipeASIO come from system packages. To change the selection, uninstall and reinstall.
+
+| `--with` name | Use and limits |
+| --- | --- |
+| [wnfp](https://github.com/Camstraps/wine-native-file-picker) | `--tool wnfp wine program.exe` uses the portal file picker for that process only. Its project advises against use with anti-cheat or competitive games. |
+| [xembsni](https://github.com/jmylchreest/xembsni) | Converts XEmbed tray icons to StatusNotifierItem. Starts with the session. |
+| [xwaylandvideobridge](https://github.com/KDE/xwaylandvideobridge) | `--tool xwaylandvideobridge` starts the bridge on demand. Native or Flatpak. You choose the window to share. |
+| [heroic](https://github.com/flatrick/heroic_wine_xdg-open) | `--tool heroic ID --dry-run 'myapp://test'` shows the command for a Heroic app. |
+| [yabridge](https://github.com/robbert-vdh/yabridge) | `--tool yabridge` shows status; `add` and `sync` are passed to yabridgectl. |
+| [ripdrag](https://github.com/nik012003/ripdrag) | A File Shelf that accepts files and lets you drag them out. `--tool ripdrag file.pdf` offers a file for dragging. |
+| [wl-clip-persist](https://github.com/Linus789/wl-clip-persist) | Keeps copied content after the app closes, up to 16 MiB, filtering KDE's password hint. Other sensitive data may still persist. |
+| [gtk-nocsd](https://codeberg.org/MorsMortium/GTK-NoCSD) | `--tool gtk-nocsd app` applies the library to that program and its children only. It may interfere with controls built into a header bar. |
+| [pipeasio](https://github.com/M0n7y5/pipeasio) | `--tool pipeasio` opens settings or lists targets; `--tool pipeasio register "$HOME/.wine-audio"` registers in an initialized prefix. |
+| [dethumb](https://github.com/sachesi/dethumb) | Thumbnails for .desktop and .exe files. Direct use: `--tool dethumb app.exe icon.png 128`. |
+
+To register a Heroic protocol:
+
+```bash
+./omafloat --install --with ripdrag --heroic-protocol myapp=123
+```
+
+Replace `123` with the file name in `~/.config/heroic/GamesConfig/`, without `.json`. The option includes `heroic` automatically and can be repeated. An existing handler preference is kept.
+
+Build needs: Cargo for the Rust tools; GTK4 for ripdrag; Make and libadwaita headers for GTK-NoCSD; MinGW (32 and 64 bit) and winebuild for WNFP, plus bubblewrap and a file portal to use it; Qt6, KF6, ECM, KPipeWire and XCB for the XWayland bridge; jq and desktop-file-utils for Heroic.
+
+xembsni and wl-clip-persist run as temporary user services tied to the session, and a running instance is not duplicated. Rollback stops those units and removes the registrations it created, keeping edited ones. Explicit `--tool` actions, such as registering a Wine driver, have their own lifecycle.
+
+## Bar, dock and apps
+
+The Dynamic Island sits in the center, the global menu on the left, and [Spaces](https://github.com/tornikegomareli/omarchy-spaces) on the right before the tray. Hover a workspace to preview its windows, scroll to switch, right-click for settings. The tray holds the calendar, player and secondary controls.
+
+[Launchpad](https://github.com/AndyWeiBoan/omarchy-launchpad) opens the application grid: type to filter, Tab to change page, Enter to open. Super+Space still opens the Omarchy menu.
+
+The dock inherits the position, pinned apps and visibility of Omarchy's dock. With the dock `off`, Omarchy's minimize command is unavailable too.
+
+Widgets are sized for the shortest active screen, using compact cards and up to three columns. Alt+Tab switches apps and Alt+\` switches windows of the same app.
+
+HyprDynamicMonitors is configured in `~/.config/omafloat/hyprdynamicmonitors` but not started, so there is no second monitor manager. Clamshell is available in the panel; turning it on can keep a laptop running with the lid closed.
+
+### Gestures
+
+Registered only when Omarchy's default gestures are enabled, and not yet tested on hardware.
+
+| Gesture | Action |
+| --- | --- |
+| Two fingers | Kinetic scrolling |
+| Three fingers up / down | Overview / show desktop |
+| Four fingers sideways | Previous / next workspace |
+
+## What the installer changes
+
+1. Prepares the pinned revisions in a temporary area, validates the shell manifests, adapts ODock, Oma Top Menu and AltTab, and builds or reuses HyMission, kinetic scrolling, Confined Floats, HyprGlass and HyprDynamicMonitors.
+2. Saves an inventory and the managed files. Disables your previous third-party plugins and the native dock, notification, audio and workspace components that are being replaced. Lock and authentication are untouched.
+3. Moves your whole previous plugin folder to the backup, including inactive plugins and uncommitted changes, then activates the new set.
+4. Checks shell registration and configuration errors. Each plugin swap waits up to 30 seconds, with one shell restart if Spaces is missing from the bar. On failure or timeout, the previous setup is restored. Each login checks the ABI again and leaves incompatible modules off.
+
+## Recovery
+
+State lives in `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat`. `active.json` names the current `backup-*` folder, which holds the inventory, the manifest used and your previous files in `before/`.
+
+`~/.config/hypr/monitors.lua` is never overwritten on rollback; if it changed since install, you are told where the original is. Removed profile settings are kept in `after/` so you can recover later edits. They may contain personal data and take up space. Rollback covers the paths listed by `--dry-run`. It does not revert system packages, accounts, app data, caches or changes a plugin made elsewhere. Without IPC, files are restored and you need to restart the session.
+
+To update to a new revision, uninstall first, update this folder, then install again.
+
+## Development
 
 ```bash
 python3 -B -m unittest discover -s tests -v
 ```
 
-Os testes exercitam o sistema de arquivos em diretórios temporários e simulam os serviços do desktop. A validação de manifestos, a compilação e a análise de sintaxe não comprovam o funcionamento simultâneo dos plugins numa sessão interativa.
+Design notes are in [docs/](docs/), in Portuguese.
+
+## License
+
+[MIT](LICENSE). Third-party plugins and tools are downloaded from their own repositories and keep their own licenses.
