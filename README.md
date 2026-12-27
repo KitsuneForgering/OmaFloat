@@ -166,7 +166,7 @@ The Dynamic Island sits in the center, the global menu on the left, and [Spaces]
 
 [Launchpad](https://github.com/AndyWeiBoan/omarchy-launchpad) opens the application grid: type to filter, Tab to change page, Enter to open. Super+Space still opens the Omarchy menu.
 
-The dock inherits the position, pinned apps and visibility of Omarchy's dock. With the dock `off`, Omarchy's minimize command is unavailable too.
+The dock inherits the position and pinned apps of Omarchy's dock. It hides while the workspace has windows and comes back when the pointer touches its edge. It stays out on an empty workspace, unless Omarchy's dock is set to `hidden`; `always` does not keep it on screen. With the dock `off`, Omarchy's minimize command is unavailable too.
 
 Widgets are sized for the shortest active screen, using compact cards and up to three columns. Alt+Tab switches apps and Alt+\` switches windows of the same app.
 

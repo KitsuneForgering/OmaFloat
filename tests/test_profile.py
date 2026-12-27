@@ -480,12 +480,12 @@ class ProfileTest(unittest.TestCase):
 
     def test_dock_visibility_and_edge(self):
         manifests = [{"id": "odock", "kinds": ["panel"]}]
-        for visibility, hide, empty in (("always", False, False), ("first-app", True, True),
-                                         ("hidden", True, False)):
+        for visibility, empty in (("always", True), ("first-app", True), ("hidden", False)):
             dock = {"visibility": visibility, "position": "left", "pinned": []}
             cfg = self.m["configure"]({"dock": dock}, manifests)
             self.assertEqual(cfg["plugins"], [{"id": "odock", "edge": "left", "items": [],
-                                               "autohide": hide, "showWhenEmpty": empty}])
+                                               "autohide": True, "dodge": False,
+                                               "showWhenEmpty": empty}])
         self.m["write"](self.files["shell.json"], {"dock": {"visibility": "off"}})
         self.cli("--install")
         cfg = self.m["read"](self.files["shell.json"])
@@ -671,7 +671,8 @@ class ProfileTest(unittest.TestCase):
         self.m["prepare"].assert_called_once()
         cfg = self.m["read"](self.files["shell.json"])
         self.assertEqual(cfg["plugins"], [{"id": "odock", "items": [{"desktop": "firefox"}],
-                                           "edge": "bottom", "autohide": False, "showWhenEmpty": False}])
+                                           "edge": "bottom", "autohide": True, "dodge": False,
+                                           "showWhenEmpty": True}])
         self.assertEqual(cfg["bar"]["layout"]["left"], [{"id": "omarchy.clock"}])
         self.assertEqual(cfg["bar"]["layout"]["right"], [{"id": "test.widget"}])
         self.assertEqual(set(cfg["disabledPlugins"]), {"omarchy.background", "omarchy.notifications",

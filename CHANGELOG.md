@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 - 2026-12-27
+
+First release.
+
+- Floating-window profile for Omarchy 4.6.3 with title bars, dock, global menu and keyboard snapping.
+- Super+L switches the workspaces between floating and tiling.
+- Spaces workspace indicator, Launchpad and ten optional integrations.
+- `--install`, `--disable`, `--enable` and `--uninstall`, with a backup of the previous setup.
+- The dock hides while the workspace has windows and comes back at the screen edge.
+
+Known issues are listed in the README.

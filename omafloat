@@ -331,7 +331,9 @@ def configure(base, manifests, monitors=()):
             if visibility == "off":
                 disabled.add("odock")
                 continue
-            item.update(autohide=visibility != "always", showWhenEmpty=visibility == "first-app",
+            # The dock always hides behind windows, even when Omarchy's is "always".
+            # ODock's dodge would refuse to reveal it while a window covers the edge.
+            item.update(autohide=True, dodge=False, showWhenEmpty=visibility != "hidden",
                         edge=dock.get("position", "bottom"))
             items = []
             if LAUNCHPAD in ids:
