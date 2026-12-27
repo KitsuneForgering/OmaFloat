@@ -5,6 +5,7 @@ omafloat            instalador e reversão
 plugins.lock        origens e revisões do perfil
 profile/            arquivos copiados para ~/.config/omafloat
   profile.lua       ajustes do compositor
+  plugin-settings.json  preferências portáteis da barra, plugins e touchpad
   layout.py         alternância global (Super+L)
   desktop.py        ações de janela compartilhadas
   native.py         carga de módulos com verificação de ABI

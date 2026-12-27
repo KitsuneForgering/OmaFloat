@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Plugin defaults now live in `profile/plugin-settings.json`. The desktop starts with a 24-hour clock with seconds. Re-enabling the profile restores local Spaces and OmaWidgets settings and recalculates compact tile sizes.
+- Super+F now fills the monitor in floating mode. Confined Floats previously limited the window to 99% of the usable area. Hyprland now handles fullscreen and maximized sizes directly.
+- The built-in Agents widget stays visible on the right side of the bar when present in the original layout. OmaFloat preserves its settings.
+
 ## 0.1.3 - 2026-12-27
 
 ### Fixed

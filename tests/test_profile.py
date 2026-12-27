@@ -231,6 +231,7 @@ class ProfileTest(unittest.TestCase):
         assert(calls["SUPER + ALT + L"] == "removed")
         assert(calls.XF86Display == "removed")
         assert(calls["SUPER + T"] == nil)
+        assert(calls["SUPER + F"] == nil)
         assert(calls["SUPER + F8"] == nil)
         assert(calls["SUPER + ALT + SPACE"].panel == "io.github.andyweiboan.launchpad")
         assert(calls["SUPER + SPACE"] == nil and calls["SUPER + A"] == nil)
@@ -290,6 +291,22 @@ class ProfileTest(unittest.TestCase):
         (self.home / ".local/state/omafloat").mkdir(parents=True)
         subprocess.run(["lua", "-"], cwd=ROOT, text=True, input=script, check=True)
 
+    @unittest.skipUnless(shutil.which("lua"), "Lua is required to test fullscreen rules")
+    def test_lua_confines_only_normal_floating_windows(self):
+        self.m["write"](self.plugins / "zc.app-switcher/hyprland.lua", "-- stub")
+        script = """
+        local noop = function() end
+        local rules = {}
+        hl = {plugin={confined_floats={}}, config=noop, gesture=noop, on=noop, unbind=noop,
+              window_rule=function(r)
+                if r["confined-floats:confine"] then rules[#rules+1] = r.match end
+              end}
+        o = {bind=noop, rebind=noop, workspace_mode=noop}
+        dofile("profile/profile.lua")
+        assert(#rules == 1 and rules[1].float == true and rules[1].fullscreen == false)
+        """
+        subprocess.run(["lua", "-"], cwd=ROOT, text=True, input=script, check=True)
+
     @unittest.skipUnless(shutil.which("lua"), "Lua is required to test snapping")
     def test_lua_snap_stays_inside_usable_area(self):
         self.m["write"](self.plugins / "zc.app-switcher/hyprland.lua", "-- stub")
@@ -311,6 +328,10 @@ class ProfileTest(unittest.TestCase):
         assert(sent[2].x == 1920 + 10 + 785 + 10 and sent[2].y == 66)
         assert(sent[2].x + sent[1].x + 10 == 1920 + 1600)
         sent = {}
+        window.fullscreen = 2
+        binds["SUPER + CTRL + ALT + UP"]()
+        assert(#sent == 0)
+        window.fullscreen = 0
         window.floating = false
         binds["SUPER + CTRL + ALT + LEFT"]()
         assert(#sent == 0)
@@ -552,9 +573,57 @@ class ProfileTest(unittest.TestCase):
                                        "tmn73.calendar", "test.player"})
         self.assertEqual(drawer["tmn73.calendar"]["format"], "dd")
         widgets = sections["right"][-1]
-        self.assertTrue(widgets["compact"])
+        self.assertFalse(widgets["compact"])
+        self.assertTrue(widgets["grid"])
+        self.assertEqual(widgets["cards"], ["clock"])
+        self.assertTrue(widgets["clockSeconds"])
+        self.assertEqual(widgets["timeFormat"], "24h")
+        self.assertNotIn("clockZones", widgets)
+        self.assertEqual(cfg["bar"]["background"], "opaque")
         self.assertEqual(widgets["columns"], 2)
         self.assertLessEqual(4 * widgets["tileSize"] + 3 * 10 + 2 * 20 + 35 + 100, 720)
+
+    def test_agents_stays_on_bar_with_its_settings_and_returns_to_tray_on_disable(self):
+        shell = self.files["shell.json"]
+        base = self.m["read"](shell)
+        agents = {"id": "omarchy.agents", "refreshIntervalSec": 600}
+        bluetooth = {"id": "omarchy.bluetooth"}
+        base["bar"]["layout"].update(tray=[agents], right=[bluetooth])
+        self.m["write"](shell, base)
+        self.old["shell.json"] = shell.read_bytes()
+        self.m["prepare"].side_effect = lambda *args: self.prepare(*args) + [
+            {"id": self.m["ISLAND"], "kinds": ["service"]}]
+
+        for action in ("--install", "--enable"):
+            self.cli(action)
+            cfg = self.m["read"](shell)
+            layout = cfg["bar"]["layout"]
+            self.assertEqual(layout["right"], [{"id": "omarchy.tray"}, agents, bluetooth])
+            self.assertNotIn("omarchy.agents", cfg["disabledPlugins"])
+            self.assertEqual(sum(item["id"] == "omarchy.agents"
+                                 for section in layout.values() for item in section), 1)
+            self.cli("--disable")
+            self.check_restored()
+
+    def test_widget_and_spaces_preferences_survive_reactivation(self):
+        spaces, widgets = self.m["SPACES"], self.m["WIDGETS"]
+        self.native.ctl.return_value = "[]"
+        self.m["prepare"].side_effect = lambda *a: self.prepare(*a) + [
+            {"id": name, "kinds": ["bar-widget"]} for name in (spaces, widgets)]
+        shell = self.files["shell.json"]
+        self.cli("--install")
+        cfg = self.m["read"](shell)
+        bar = {e["id"]: e for e in cfg["bar"]["layout"]["right"]}
+        bar[spaces].update(iconSize=18, previewActive=False)
+        bar[widgets].update(cards=["clock", "media"], clockZones=["UTC"], spacing=8)
+        self.m["write"](shell, cfg)
+        self.cli("--disable")
+        self.check_restored()
+        self.cli("--enable")
+        restored = self.m["read"](shell)["bar"]["layout"]["right"]
+        self.assertEqual({e["id"]: e for e in restored}, bar)
+        self.cli("--uninstall")
+        self.check_restored()
 
     def test_widgets_fit_shortest_logical_screen_on_activation(self):
         monitors = [{"height": 900, "width": 1600, "scale": 1},
@@ -598,7 +667,12 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(ids.count(launchpad), 1)
         bar = [item["id"] for section in cfg["bar"]["layout"].values() for item in section]
         self.assertEqual(bar.count(spaces), 1)
-        self.assertEqual(cfg["bar"]["layout"]["right"][0], {"id": spaces, "perMonitor": True})
+        indicator = cfg["bar"]["layout"]["right"][0]
+        self.assertEqual(indicator["id"], spaces)
+        self.assertTrue(indicator["perMonitor"])
+        self.assertTrue(indicator["previewActive"])
+        self.assertEqual(indicator["previewStyle"], "windows")
+        self.assertEqual(indicator["showApps"], "hover")
         self.assertTrue(self.m["wait_shell"].call_args.kwargs["verify_spaces"])
         self.assertNotIn("omarchy.workspaces", bar)
         self.assertIn("omarchy.workspaces", cfg["disabledPlugins"])
@@ -822,6 +896,8 @@ class ProfileTest(unittest.TestCase):
         self.cli("--install")
         self.m["run"].assert_any_call(self.plugins / "xuanping.trackpad/bin/trackpad-pack",
                                      "apply", stdout=subprocess.DEVNULL)
+        self.assertEqual(self.m["read"](self.files["features.json"]),
+                         {"swipe4": False, "drag3fg": True, "macosAccel": False, "scrollFactor": 0.3})
         self.cli("--install")
         self.m["prepare"].assert_called_once()
         cfg = self.m["read"](self.files["shell.json"])

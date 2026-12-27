@@ -330,8 +330,8 @@ def arrange_bar(bar):
     entries = [item for section in sections for item in layout.get(section, [])]
     by_id = {item["id"]: item for item in entries}
     left = ["omarchy.menu", TOP_MENU]
-    right = [SPACES, "omarchy.tray", "omarchy.indicators", "omarchy.bluetooth",
-             "omarchy.network", "ssupt.audio-control", "omarchy.power",
+    right = [SPACES, "omarchy.tray", "omarchy.indicators", "omarchy.agents",
+             "omarchy.bluetooth", "omarchy.network", "ssupt.audio-control", "omarchy.power",
              "jovibe.notify-center", WIDGETS]
     by_id.setdefault("omarchy.tray", {"id": "omarchy.tray"})
     # The island owns the clock and media. Keep the calendar and the
@@ -343,29 +343,33 @@ def arrange_bar(bar):
                   tray=[item for item in entries if item["id"] not in placed])
 
 
-def widget_grid(monitors):
-    # OmaWidgets shares one setting between outputs. Leave a quarter of
-    # the shortest logical height for the bar, margins and visible dock.
+def widget_grid(monitors, spacing):
+    # Size the compact view for the shortest output if the user switches
+    # back to the six stock cards. The full clock grid fits itself.
     heights = []
     for monitor in monitors:
         axis = "width" if monitor.get("transform", 0) % 2 else "height"
         heights.append(monitor[axis] / monitor["scale"])
-    available = int(min(heights) * 0.75) if heights else 4 * 120 + 30
+    available = int(min(heights) * 0.75) if heights else 4 * 120 + 3 * spacing
     # Performance spans two cells. All six defaults fit in four rows
     # with two columns or three rows with three. Minimum tile size is 88.
-    columns, rows = (2, 4) if available >= 4 * 88 + 30 else (3, 3)
-    side = (available - (rows - 1) * 10) // rows
-    return dict(compact=True, columns=columns, tileSize=max(88, min(120, side)),
-                spacing=10, cardWidth=340)
+    columns, rows = (2, 4) if available >= 4 * 88 + 3 * spacing else (3, 3)
+    side = (available - (rows - 1) * spacing) // rows
+    return dict(columns=columns, tileSize=max(88, min(120, side)))
 
 
-def configure(base, manifests, monitors=()):
+def configure(base, manifests, monitors=(), saved=None):
     cfg = copy.deepcopy(base)
     bar = cfg.setdefault("bar", {})
     bar.pop("id", None)
     layout = bar.setdefault("layout", {})
-    spaces = next((item for entries in layout.values() for item in entries if item["id"] == SPACES),
-                  {"id": SPACES, "perMonitor": True})
+    # Recovery also calls configure with no manifests. It must work without
+    # the checkout's settings file or a readable outgoing shell.json.
+    defaults = read(HERE / "profile/plugin-settings.json") if manifests else {}
+    saved_layout = (saved or {}).get("bar", {}).get("layout", {})
+    previous = {item["id"]: item for source in (layout, saved_layout)
+                for entries in source.values() for item in entries
+                if item["id"] in (SPACES, WIDGETS)}
     cfg["plugins"] = []
     for section, entries in layout.items():
         layout[section] = [item for item in entries if item["id"].startswith("omarchy.")
@@ -375,8 +379,11 @@ def configure(base, manifests, monitors=()):
     disabled = (old_disabled | REPLACED) - ids
     if ISLAND in ids:
         disabled.discard("omarchy.tray")
+        bar.pop("transparent", None)
+        bar.setdefault("background", defaults["bar"]["background"])
     for manifest in manifests:
-        item = {"id": manifest["id"]}
+        name = manifest["id"]
+        item = {"id": name, **defaults["plugins"].get(name, {})}
         if item["id"] == "odock":
             dock = cfg.get("dock", {})
             visibility = dock.get("visibility", "first-app")
@@ -385,8 +392,7 @@ def configure(base, manifests, monitors=()):
                 continue
             # The dock always hides behind windows, even when Omarchy's is "always".
             # ODock's dodge would refuse to reveal it while a window covers the edge.
-            item.update(autohide=True, dodge=False, showWhenEmpty=visibility != "hidden",
-                        edge=dock.get("position", "bottom"))
+            item.update(showWhenEmpty=visibility != "hidden", edge=dock.get("position", "bottom"))
             items = []
             if LAUNCHPAD in ids:
                 items.append({"label": "Launchpad", "glyph": "󰀻",
@@ -397,14 +403,13 @@ def configure(base, manifests, monitors=()):
             item["items"] = items
         elif item["id"] == SPACES:
             # Keep the application menu anchored as workspace icons appear.
-            layout.setdefault("right", []).insert(0, spaces)
+            layout.setdefault("right", []).insert(0, previous.get(SPACES, item))
             continue
-        elif item["id"] == TOP_MENU:
-            item["spacing"] = "compact"
-        elif item["id"] == "tmn73.calendar":
-            item.update(format="dd", verticalFormat="dd", announceLeadMinutes=0)
         elif item["id"] == WIDGETS:
-            item.update(widget_grid(monitors))
+            item.update(previous.get(WIDGETS, {}))
+            if not isinstance(item["spacing"], int) or not 0 <= item["spacing"] <= 48:
+                item["spacing"] = defaults["plugins"][WIDGETS]["spacing"]
+            item.update(widget_grid(monitors, item["spacing"]))
         if "bar-widget" in manifest["kinds"]:
             section = "tray" if ISLAND in ids else manifest.get("barWidget", {}).get("defaultSection", "right")
             layout.setdefault(section, []).append(item)
@@ -576,6 +581,7 @@ def snapshot(folder, info):
 
 def activate(folder, stage, manifests, settings=None):
     base = read(folder / "before/shell.json")
+    saved = read(settings / "shell.json") if settings and (settings / "shell.json").is_file() else None
     info = read(folder / "inventory.json")
     inactive = configure(base, [])
     write(SHELL, inactive)
@@ -601,7 +607,7 @@ def activate(folder, stage, manifests, settings=None):
         (LAYOUT.parent / name).unlink()
     write(LAYOUT, layout.FLOATING)
     # Trackpad's horizontal "scroll_move" conflicts with workspace swiping.
-    write(TRACKPAD, {"swipe4": False, "drag3fg": True, "macosAccel": False})
+    write(TRACKPAD, read(HERE / "profile/plugin-settings.json")["trackpad"])
     trackpad = PLUGINS / "xuanping.trackpad/bin/trackpad-pack"
     run(trackpad, "apply", stdout=subprocess.DEVNULL)
     native.load(PROFILE)
@@ -620,7 +626,7 @@ def activate(folder, stage, manifests, settings=None):
     validate_hypr()
     installed = {m["id"] for m in manifests}
     monitors = json.loads(native.ctl("-j", "monitors")) if WIDGETS in installed else []
-    cfg = configure(base, manifests, monitors)
+    cfg = configure(base, manifests, monitors, saved)
     expected = installed - set(cfg["disabledPlugins"])
     forbidden = REPLACED | ((installed | set(info["third_party"])) - expected)
     if ISLAND in expected:

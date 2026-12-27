@@ -1,0 +1,50 @@
+{
+  "bar": {
+    "background": "opaque"
+  },
+  "plugins": {
+    "odock": {
+      "autohide": true,
+      "dodge": false
+    },
+    "com.lefteros.somnius.oma-top-menu": {
+      "spacing": "compact"
+    },
+    "tornikegomareli.spaces": {
+      "perMonitor": true,
+      "density": "normal",
+      "iconSize": 16,
+      "labelStyle": "number",
+      "previewActive": true,
+      "previewSize": "large",
+      "previewStyle": "windows",
+      "showApps": "hover"
+    },
+    "io.github.fabandrade88.omawidgets": {
+      "desktop": true,
+      "position": "top-right",
+      "compact": false,
+      "grid": true,
+      "cards": ["clock"],
+      "tiles": {
+        "clock": {"col": 7, "row": 0}
+      },
+      "clockSeconds": true,
+      "timeFormat": "24h",
+      "dateFormat": "dd-MM-yyyy",
+      "cardWidth": 340,
+      "spacing": 10
+    },
+    "tmn73.calendar": {
+      "format": "dd",
+      "verticalFormat": "dd",
+      "announceLeadMinutes": 0
+    }
+  },
+  "trackpad": {
+    "swipe4": false,
+    "drag3fg": true,
+    "macosAccel": false,
+    "scrollFactor": 0.3
+  }
+}

@@ -78,7 +78,7 @@ If installation stops, follow the [recovery instructions](#recovery) before retr
 
 Run `--enable` in a working Omarchy session. If the graphical session is broken, you can restore files from a TTY with `--disable` or `--uninstall`. After an interrupted installation, use `--uninstall`.
 
-`--enable` needs the same `plugins.lock` and `integrations.lock` as the install; if they changed, use `--install`. It restores panel settings saved in their own files, such as Spotlight's. Options stored inside `shell.json`, such as the dock's, return to the profile defaults.
+`--enable` needs the same `plugins.lock` and `integrations.lock` as the install. If either changed, use `--install`. Reactivation restores Spaces and OmaWidgets preferences from the last active profile along with panel settings saved in their own files, such as Spotlight's. The dock picks up the current Omarchy pins and position.
 
 ## Shortcuts
 
@@ -93,6 +93,8 @@ Run `--enable` in a working Omarchy session. If the graphical session is broken,
 | Super+Ctrl+Alt+Left / Right | Snap the floating window to a half |
 | Super+Ctrl+Alt+Up | Fill the screen |
 | Super+T | Float or tile one window (Omarchy) |
+| Super+F | Toggle full screen across the entire monitor (Omarchy) |
+| Super+Alt+F | Toggle maximization within the usable area (Omarchy) |
 
 Super+L applies to all numbered workspaces, including future ones and new monitors. The choice survives reloads and logins. Special and named workspaces keep Omarchy's behavior. If you change the default in Appearance > Workspace Layout, the next Super+L starts from that, and `scrolling` goes back to floating.
 
@@ -182,11 +184,15 @@ xembsni and wl-clip-persist run as temporary user services tied to the session, 
 
 The Dynamic Island sits in the center, the global menu on the left, and [Spaces](https://github.com/tornikegomareli/omarchy-spaces) on the right before the tray. Hover a workspace to preview its windows, scroll to switch, right-click for settings. The tray holds the calendar, player and secondary controls.
 
+If your Omarchy layout includes **Agents**, OmaFloat places it on the right side of the bar before Bluetooth. Click it to check AI usage and limits. Your provider settings stay intact.
+
 Press Super+Space and select **Apps** to open [Launchpad](https://github.com/AndyWeiBoan/omarchy-launchpad). Type to filter, Tab to change page, Enter to open. You can still search for apps directly in the Omarchy menu. Disabling or removing OmaFloat restores the previous Apps action.
 
 The dock inherits the position and pinned apps of Omarchy's dock. It hides while the workspace has windows and comes back when the pointer touches its edge. It stays out on an empty workspace, unless Omarchy's dock is set to `hidden`; `always` does not keep it on screen. With the dock `off`, Omarchy's minimize command is unavailable too.
 
-Widgets are sized for the shortest active screen, using compact cards and up to three columns. Alt+Tab switches apps and Alt+\` switches windows of the same app.
+OmaWidgets starts with a 24-hour clock with seconds in the top-right grid. Compact tile sizes and column counts adapt to the shortest active screen. The portable [plugin settings](profile/plugin-settings.json) cover the bar, dock, global menu, Spaces, OmaWidgets, calendar and trackpad. Personal paths, pinned apps and extra time zones stay local.
+
+Alt+Tab switches apps and Alt+\` switches windows of the same app.
 
 HyprDynamicMonitors is configured in `~/.config/omafloat/hyprdynamicmonitors` but not started, so there is no second monitor manager. Clamshell is available in the panel; turning it on can keep a laptop running with the lid closed.
 

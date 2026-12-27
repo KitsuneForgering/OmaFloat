@@ -32,7 +32,9 @@ end
 
 hl.config({ general = { snap = { enabled = true } } })
 if hl.plugin.confined_floats then
-  hl.window_rule({ match = { float = true }, ["confined-floats:confine"] = true })
+  -- Confined Floats caps windows at 99% of the usable area. Let Hyprland
+  -- size fullscreen and maximized windows, even when they remain floating.
+  hl.window_rule({ match = { float = true, fullscreen = false }, ["confined-floats:confine"] = true })
 end
 
 -- No compositor plugin is loaded from Lua before its ABI has been checked.

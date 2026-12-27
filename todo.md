@@ -4,6 +4,31 @@ Perfil opcional para usar o Omarchy com janelas flutuantes por padrão. O fluxo 
 
 Tiger e Leopard são referências de interação e hierarquia visual. O OmaFloat deve preservar a identidade visual, os temas, os aplicativos nativos e o mecanismo de atualização do Omarchy. O escopo se limita a configurações, dotfiles, componentes Quickshell e plugins integrados ao desktop existente. Ficam fora do escopo criar outro compositor, criar outro ambiente gráfico ou reproduzir a aparência do macOS.
 
+## Próximas melhorias a partir da 0.1.3
+
+Para cada correção, registrar a versão testada, os passos e o resultado. Separar simulação de teste em sessão real.
+
+### P0 — Tela cheia, monitores e recuperação
+
+- [x] **Super+F em janela flutuante** — excluir a tela cheia da regra do Confined Floats. Em sessão real, a ação do atalho no Foot passou de 1584×826 em (8, 65) para 1600×900 em (0, 0). Também funcionou a partir do estado maximizado. Ao sair, a janela voltou à posição e ao tamanho originais.
+- [ ] **Super+F em outras configurações** — repetir pelo teclado físico em mosaico, com escala fracionária e no segundo monitor. Conferir as quatro bordas, a ausência de sobreposições e a geometria após sair.
+- [ ] **Clamshell** — abrir uma janela no workspace 3 do monitor externo com a tampa fechada. Ao reabrir, manter a janela e o foco no monitor externo. O teste em `tests/test_profile.py` deve conferir o destino da janela além dos blocos 1–10 e 11–20. Na simulação da 0.1.3 a janela foi para a tela interna.
+- [ ] **Troca de telas** — repetir em hardware real com espelhamento, extensão, suspensão e desconexão. Conferir se as janelas continuam acessíveis e se o Spaces mostra o bloco correto em cada tela.
+- [ ] **Reversão** — em sessão de teste, executar `--install`, `--disable`, `--enable` e `--uninstall`. Comparar arquivos, atalhos, barra e plugins antes e depois. Interromper uma ativação e verificar a recuperação pelo TTY.
+
+### P1 — Personalizações, compatibilidade e janelas
+
+- [ ] **Edições posteriores** — adicionar um atalho a `bindings.lua` com o perfil ativo. Hoje ele fica apenas em `after/` após desativar e reativar. Preservar a edição em uso e sinalizar conflitos com a cópia original, sem sobrescrever nenhuma versão.
+- [ ] **Atualizações do Omarchy** — simular uma mudança no trecho que `profile/workspaces.lua` procura. Avisar quando a adaptação não puder ser aplicada e confirmar que a numeração nativa segue funcionando.
+- [ ] **Janelas do mesmo aplicativo** — minimizar uma de três janelas, ocultar as outras e alternar pelo dock e pelo teclado. Conferir quais reaparecem, o foco e a ordem das janelas.
+- [ ] **Área útil** — validar Super+Ctrl+Alt+↑ com o dock nas três bordas e duas escalas. Manter os controles da janela acessíveis. Testar separadamente de Super+F e de Super+Alt+F.
+
+### P2 — Acabamento e uso diário
+
+- [ ] Corrigir as barras de título que ficam paradas na visão geral. Verificar também Super+E, Super+Shift+E e Super+D no teclado físico.
+- [ ] Repetir o mesmo fluxo de janelas com efeitos `standard` e `reduced`. Registrar quando a cintilação acontece e conferir os gestos no touchpad.
+- [ ] Usar o perfil por 30 dias, registrando falhas após login, suspensão, troca de telas e atualizações. Transformar cada falha reproduzível em teste de regressão.
+
 ## Frente de trabalho — Hyprbars e decorações de janela
 
 A base do perfil é o `omacom/omarchy-hyprland-titlebars` fornecido pelo Omarchy. Ele expõe a interface `hyprbars` no Lua. Personalizar essa instância, preservar as barras funcionais dos aplicativos (*client-side decorations*, CSD) e evitar uma segunda cópia do Hyprbars. Registrar as decisões desta frente nos oito entregáveis existentes.
@@ -33,12 +58,11 @@ As dez integrações ficam em [integrations.lock](profile/integrations.lock). O 
 
 ### Alta
 
-- [ ] **Ciclo de vida por aplicativo** — testar um navegador com três janelas. Fechar e minimizar devem afetar uma janela. Ocultar atua sobre o aplicativo, mostrar todas recupera o grupo e ativar devolve o foco. Sair solicita encerramento normal. Respeitar o comportamento ao fechar a última janela.
+- [ ] **Ciclo de vida por aplicativo** — fechar e minimizar devem afetar uma janela. Sair solicita encerramento normal. Respeitar o comportamento ao fechar a última janela.
 - [ ] **Identidade e alternância** — conciliar App ID, classe inicial, StartupWMClass e arquivo desktop entre dock, barra de título, menu global e Alt+Tab. Testar aplicativos com perfis, diálogos e XWayland.
 - [ ] **Posicionamento e encaixe inteligentes** — medir a cascata nativa, o encaixe e os limites da área útil. Verificar que mover uma janela entre telas continua possível.
 - [ ] **Continuidade de sessão** — recuperar aplicativos, geometrias e áreas de trabalho sem relançar processos em duplicidade. Distinguir a recuperação da sessão do rollback de configuração.
 - [ ] **Central de controle** — reunir áudio, rede, dispositivos, energia e notificações com um único responsável por ajuste.
-- [ ] Numeração de workspaces pelas telas ativas (0.1.3, simulada): testar com monitor em clamshell, espelhado e estendido; rever o destino das janelas ao reabrir a tampa e o rótulo do Spaces no segundo bloco.
 - [ ] **Layout adaptativo** — testar escala mista e mudança de monitor. Definir como alternar entre o painel de monitores do Omarchy e o HyprDynamicMonitors sem concorrência.
 - [ ] **Compartilhamento** — oferecer arquivos, texto e links aos destinos disponíveis. Integrar uma prateleira temporária de arquivos (*File Shelf*) para arrastar e soltar.
 
