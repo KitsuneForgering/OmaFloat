@@ -1,0 +1,67 @@
+# grupo origem pacote [comando]
+# Instalados com "omarchy pkg add" (aur: "omarchy pkg aur add"). O pacote é
+# dispensado quando o comando já existe, por exemplo via mise ou rustup.
+# Desinstalar o perfil não remove pacotes.
+core repo git git
+core repo base-devel
+core repo cmake cmake
+core repo pkgconf pkg-config
+core repo go go
+core repo lua
+core repo glib2
+core repo gtk4
+core repo libadwaita
+core repo gtk4-layer-shell
+core repo wayland
+core repo wayland-protocols
+core repo pixman
+core repo libdrm
+core repo libinput
+core repo libxkbcommon
+core repo pango
+core repo cairo
+core repo aquamarine
+core repo hyprutils
+core repo hyprcursor
+core repo hyprgraphics
+core repo hyprlang
+core repo python-gobject
+core repo at-spi2-core
+core repo jq
+core repo imagemagick
+core repo wl-clipboard
+core repo wtype
+core repo libnotify
+core repo kdeconnect
+wnfp repo mingw-w64-gcc
+wnfp repo wine wine
+wnfp repo bubblewrap
+wnfp repo xdg-desktop-portal
+xembsni repo rust cargo
+xwaylandvideobridge repo extra-cmake-modules
+xwaylandvideobridge repo qt6-base
+xwaylandvideobridge repo qt6-declarative
+xwaylandvideobridge repo kconfig
+xwaylandvideobridge repo kcoreaddons
+xwaylandvideobridge repo kcrash
+xwaylandvideobridge repo kdbusaddons
+xwaylandvideobridge repo ki18n
+xwaylandvideobridge repo knotifications
+xwaylandvideobridge repo kstatusnotifieritem
+xwaylandvideobridge repo kwindowsystem
+xwaylandvideobridge repo kpipewire
+xwaylandvideobridge repo libxcb
+xwaylandvideobridge repo xcb-util
+xwaylandvideobridge repo xcb-util-keysyms
+heroic repo jq
+heroic repo desktop-file-utils
+yabridge repo yabridge
+yabridge repo yabridgectl
+ripdrag repo rust cargo
+ripdrag repo gtk4
+wl-clip-persist repo wl-clip-persist
+gtk-nocsd repo base-devel
+gtk-nocsd repo libadwaita
+pipeasio aur pipeasio
+dethumb repo rust cargo
+dethumb repo desktop-file-utils
