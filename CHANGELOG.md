@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 - 2026-12-27
+
+### Fixed
+
+- Installing or re-enabling OmaFloat now shows a hidden Omarchy bar so the global menu, Spaces and other widgets are visible. Disabling, uninstalling or rolling back restores the previous hidden state.
+
 ## 0.1.0 - 2026-12-27
 
 First release.

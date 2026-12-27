@@ -53,6 +53,8 @@ When it finishes, the desktop is in floating mode and the terminal asks whether 
 
 Keep this folder while the profile is installed.
 
+OmaFloat shows the top bar on installation and reactivation. If it was hidden, disabling or uninstalling the profile hides it again. If the bar disappears while OmaFloat is already running, use `omarchy toggle bar off` to turn off Omarchy's hide-bar setting.
+
 Running `./omafloat` with no options opens an interactive menu. It asks before applying changes: `y` or `yes` confirms, Enter cancels, `0` goes back or exits.
 
 **If the installation fails, run the same command again.** Each component is cached in `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat/build-cache/` as soon as it builds, and the cache survives rollback and uninstall. The installer prints `Reusing` for each one it recovers, after checking its source, revision, build method, architecture, contents, permissions and, for Hyprland modules, ABI. Anything missing or damaged is built again. Shell plugins are downloaded and validated on every install.

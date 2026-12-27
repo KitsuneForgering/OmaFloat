@@ -36,6 +36,8 @@ HYPR = CONFIG / "hypr/hyprland.lua"
 PROFILE = CONFIG / "omafloat"
 LAYOUT = STATE / "omarchy/workspace-layouts/default.lua"
 TRACKPAD = HOME / ".local/state/omarchy/xuanping.trackpad/features.json"
+# Omarchy's bar toggle uses HOME even when XDG_STATE_HOME is set.
+BAR_OFF = HOME / ".local/state/omarchy/toggles/bar-off"
 FILES = {"shell.json": SHELL, "default.lua": LAYOUT, "features.json": TRACKPAD,
          "clamshell": STATE / "omarchy/toggles/clamshell",
          "notify-center.toml": CONFIG / "omarchy-notify-center/config.toml",
@@ -565,6 +567,15 @@ def activate(folder, stage, manifests, settings=None):
         configure_island(native.effects_mode(STORE))
         expected.add("omarchy.tray")
         forbidden.update({"omarchy.clock", "omarchy.media"})
+    # A hidden bar can still report its widgets as visible. Only take
+    # ownership of the toggle when we actually need to change it.
+    if BAR_OFF.is_symlink() or (BAR_OFF.exists() and not BAR_OFF.is_file()):
+        raise RuntimeError(f"Cannot manage path: {BAR_OFF}")
+    if BAR_OFF.is_file():
+        write(folder / "before/bar-off", BAR_OFF)
+        run("omarchy", "toggle", "bar", "off")
+        if BAR_OFF.exists():
+            raise RuntimeError("Omarchy could not show the top bar.")
     write(SHELL, cfg)
     wait_shell(expected, forbidden, verify_spaces=SPACES in expected)
     validate_hypr()
@@ -657,6 +668,12 @@ def restore(folder):
     write(SHELL, before / "shell.json")
     if "shell.json" not in info["files"]:
         SHELL.unlink()
+    if (before / "bar-off").is_file() and not os.path.lexists(BAR_OFF):
+        write(BAR_OFF, before / "bar-off")
+        try:
+            run("omarchy-shell", "-q", "omarchy.bar", "syncHidden")
+        except (OSError, subprocess.SubprocessError) as error:
+            warnings.append(str(error))
     try:
         native.ctl("reload")
         validate_hypr()
@@ -803,7 +820,9 @@ def show_plan(selected, registrations, extras):
         section(f"{title} ({len(names)})",
                 [", ".join(names[i:i + 4]) for i in range(0, len(names), 4)])
     section("Files to back up before making changes",
-            [short(path) for path in [PLUGINS, *FILES.values(), MONITORS] if path.exists()])
+            [short(path) for path in [PLUGINS, *FILES.values(), MONITORS, BAR_OFF] if path.exists()])
+    if BAR_OFF.is_file():
+        print("  OmaFloat will show the hidden top bar while the profile is active.")
     section("Files the profile may create",
             [short(path) for path in [PROFILE, *registrations, *(p for p in FILES.values() if not p.exists())]])
     section("Workspace layouts to suspend",

@@ -342,6 +342,58 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(aur[-1], "pipeasio")
         self.assertNotIn("sudo", repo + aur)
 
+    def hide_bar(self):
+        flag = self.m["BAR_OFF"]
+        self.m["write"](flag, "original")
+
+        def toggle(*cmd, **kwargs):
+            if cmd == ("omarchy", "toggle", "bar", "off"):
+                flag.unlink()
+
+        self.m["run"].side_effect = toggle
+        return flag
+
+    def test_hidden_bar_is_shown_before_validation_and_restored(self):
+        flag = self.hide_bar()
+        with patch.dict(self.m, missing_packages=lambda groups: {}):
+            self.cli("--dry-run")
+        self.assertTrue(flag.exists())
+
+        def check_bar(expected, forbidden, **kwargs):
+            if "test.widget" in expected:
+                self.assertFalse(flag.exists())
+
+        self.m["wait_shell"].side_effect = check_bar
+        for activate, restore in [("--install", "--disable"), ("--enable", "--uninstall")]:
+            self.cli(activate)
+            self.assertFalse(flag.exists())
+            self.cli(restore)
+            self.assertEqual(flag.read_text(), "original")
+            self.m["run"].assert_any_call("omarchy-shell", "-q", "omarchy.bar", "syncHidden")
+            self.check_restored()
+
+    def test_hidden_bar_is_restored_after_shell_failure(self):
+        flag = self.hide_bar()
+        self.m["wait_shell"].side_effect = [None, RuntimeError("validation"), None, None]
+        with self.assertRaisesRegex(RuntimeError, "validation"):
+            self.cli("--install")
+        self.m["run"].assert_any_call("omarchy", "toggle", "bar", "off")
+        self.assertEqual(flag.read_text(), "original")
+        self.check_restored()
+
+    def test_bar_toggle_failure_rolls_back(self):
+        self.m["write"](self.m["BAR_OFF"], "")
+        with self.assertRaisesRegex(RuntimeError, "show the top bar"):
+            self.cli("--install")
+        self.check_restored()
+
+    def test_later_bar_choice_is_kept(self):
+        self.cli("--install")
+        flag = self.m["BAR_OFF"]
+        self.m["write"](flag, "hidden later")
+        self.cli("--uninstall")
+        self.assertEqual(flag.read_text(), "hidden later")
+
     def test_later_monitor_choice_is_kept(self):
         monitors = self.m["MONITORS"]
         monitors.write_text("original")
