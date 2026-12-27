@@ -1,0 +1,27 @@
+# método id repositório revisão
+# titlebars é fornecido pelo pacote do Omarchy. A revisão serve de referência.
+# HyprGlass segue o commit_pins do upstream para Hyprland 0.57.2.
+system titlebars omacom/omarchy-hyprland-titlebars a8a19d7e96f217092989852137aa688acd466d7b
+cmake hymission gfhdhytghd/hymission aac99e1a7d41196ef997a4be79bf48098c6b7639
+make hypr-kinetic-scroll savonovv/hypr-kinetic-scroll 12ad6bf07dee69c6e794ad3aa548d1b0932e646d
+cmake confined-floats mennemann/hyprland-confined-floats 861f1220a5a37c13284ce5d24a3cf6c046fe2d38
+make hyprglass hyprnux/hyprglass 11c0dd6a3f8ce7ecfb22471a67931244b24ce367
+go hyprdynamicmonitors fiffeek/hyprdynamicmonitors ce4292c0b136c7933eaf3b79ac72e659d81323cb
+shell seabass.clamshell seabass-tech/omarchy-clamshell c7aa5421ff455d1b19f16225ce280eaf90ce237f
+shell odock hisnameismarco/odock 9298f7c6e13af4079d5a65f068f64fdf5e63ed35
+shell com.lefteros.somnius.oma-top-menu Somnius/oma.top.menu 27a2919f363ebe69933fcf3c695f3e19fdd8a6fb
+shell io.github.maajix.spotlight maajix/omarchy-spotlight 445c8baf363c9838b03ce38e8eda4fcdd037c652
+shell henri.desktop-icons Henri1130/omarchy-desktop-icons eacdd3cdc307f3d5ce90624b8051eddb29115755
+shell jovibe.notify-center Joweb1/omarchy-notify-center a0ff3d3db5b536124b535cd89dee056e595f2ad8
+shell io.github.fabandrade88.omawidgets fabandrade88/OmaWidgets 1aa8a88bb940e0ade54b58f19517b7c451257e60
+shell io.github.ofa14-prog.dynamic-island ofa14-prog/omarchy-dynamic-island aaad069e18ce97d32909acbb7e8d2ef2f29796d8
+shell io.github.gebre-git.glass-player Gebre-Git/omarchy-glass-player 3504371186b2b4d9822baf62f36e1c143b81109d
+shell davedes.workspace-restorer Davedes83/workspace-restorer b1226e8a459ea265a33e8298f86e6060473bceae
+shell andreconde.quattro-corners andreconde21/omarchy-quattro-corners c61908ea687534c0c8fbd47fda2cde0077ba8036
+shell sceny.devices sceny/omarchy-devices 2d6fe17e4c97dd0eb652bcfb386e66426af441e8
+shell io.github.twiking.omasettings twiking/omasettings dfadccb1e7350f7cfebc37c40d390c58883f26d2
+shell io.github.deunnis.lacquer Deunnis/omarchy-lacquer 177acbd52eede955b3ec8eb422cc0c36158dd7a5
+shell ssupt.audio-control ssupt/omarchy-audio-control d75a287b397af49ea00034331b4ad9da96ddd5a6
+shell zc.app-switcher charleszheng44/omarchy-alttab a126b7ee5f06bcf180934dfaa8b5561bfe7ab3f6
+shell xuanping.trackpad lxp-git/omarchy-trackpad 629b849bc055109b0c0255f239ae05a161c23e19
+shell tmn73.calendar tmn73/omarchy-calendar da63e7c2f274ed7f3bfc349edf759b18ba860e3b
