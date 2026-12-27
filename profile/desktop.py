@@ -16,7 +16,7 @@ def app(client):
 def dispatch(window, action, args=""):
     address = window["address"]
     if not re.fullmatch(r"0x[0-9a-fA-F]+", address):
-        raise ValueError("Endereço de janela inválido")
+        raise ValueError("Invalid window address")
     result = ctl("dispatch", f'hl.dsp.{action}({{ {args}window = "address:{address}" }})')
     if result != "ok":
         raise RuntimeError(result)
@@ -109,7 +109,7 @@ def perform(action, windows, address=None):
             if "quit" in actions.stdout.splitlines():
                 subprocess.run(["gapplication", "action", identity, "quit"], check=True)
                 return
-        subprocess.run(["notify-send", "OmaFloat", "Use Sair no menu deste aplicativo."])
+        subprocess.run(["notify-send", "OmaFloat", "Choose Quit from the application menu."])
     else:
         raise ValueError(action)
 

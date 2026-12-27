@@ -35,7 +35,7 @@ def catalog():
                 or not re.fullmatch(r"[a-f0-9]{40}", tool.rev)
                 or not all(re.fullmatch(r"[a-z][\w.-]*", s) for s in (tool.name, tool.binary))
                 or tool.name in result):
-            raise ValueError(f"Integração inválida: {line}")
+            raise ValueError(f"Invalid integration: {line}")
         result[tool.name] = tool
     return result
 
@@ -65,16 +65,16 @@ def plan(names, strict=True):
     output = {}
     for name in names:
         if name not in tools:
-            raise ValueError(f"Integração desconhecida: {name}. Opções: {', '.join(tools)}")
+            raise ValueError(f"Unknown integration: {name}. Available integrations: {', '.join(tools)}")
         tool = tools[name]
         binary = local(tool)
         if strict and not binary and tool.method == "system":
-            raise RuntimeError(f"{name} requer instalação externa. Consulte README.md.")
+            raise RuntimeError(f"Install {name} separately. See README.md.")
         output[name] = binary
     return output
 
 
-def prepare(selected, stage, checkout):
+def prepare(selected, stage, checkout, cache):
     profile = stage / "profile"
     bindir = profile / "bin"
     bindir.mkdir()
@@ -83,9 +83,20 @@ def prepare(selected, stage, checkout):
         if existing:
             continue
         tool = tools[name]
+        outputs = ["bin/" + tool.binary]
+        dest = bindir / tool.binary
+        if tool.method == "wine":
+            outputs = ["picker/bin/wine-native-picker", "picker/bin/portal-file-chooser",
+                       "picker/private/layer/README"]
+            for arch in ("i386-windows", "x86_64-windows"):
+                outputs.extend([f"picker/private/{arch}/comdlgwo.dll",
+                                f"picker/build/relay/{arch}/comdlg32.dll"])
+            dest.symlink_to("../picker/bin/wine-native-picker")
+        component = cache.component(name, tool.method, tool.url, tool.rev, outputs, optional=True)
+        if component.reuse():
+            continue
         src = stage / ("optional-" + name)
         checkout(src, tool.url, tool.rev)
-        dest = bindir / tool.binary
         if tool.method == "cargo":
             target = stage / "target"
             subprocess.run(["cargo", "build", "--locked", "--release", "-j2", "--manifest-path",
@@ -100,7 +111,6 @@ def prepare(selected, stage, checkout):
             subprocess.run(["sh", "build.sh"], cwd=src, check=True)
             for part in ("bin", "private", "build/relay"):
                 shutil.copytree(src / part, profile / "picker" / part)
-            dest.symlink_to("../picker/bin/wine-native-picker")
         elif tool.method == "kde":
             subprocess.run(["cmake", "-B", "build", "-DCMAKE_BUILD_TYPE=Release"], cwd=src, check=True)
             subprocess.run(["cmake", "--build", "build", "-j2"], cwd=src, check=True)
@@ -109,7 +119,8 @@ def prepare(selected, stage, checkout):
         else:
             raise ValueError(tool.method)
         if not dest.is_file() or not os.access(dest, os.X_OK):
-            raise RuntimeError(f"Falha ao preparar {tool.name}")
+            raise RuntimeError(f"Failed to prepare {tool.name}")
+        component.save()
     (profile / "tools.json").write_text(json.dumps(selected, indent=2) + "\n")
     if SERVICES.keys() & selected.keys():
         (profile / "service-id").write_text(secrets.token_hex(8))
@@ -123,12 +134,12 @@ def installed(root):
 def resolve(root, name, selected):
     tool = catalog().get(name)
     if not tool:
-        raise ValueError(f"Ferramenta desconhecida: {name}")
+        raise ValueError(f"Unknown tool: {name}")
     if name in selected:
         return selected[name] or str(root / "bin" / tool.binary)
     binary = local(tool)
     if not binary:
-        raise RuntimeError(f"{name} indisponível. Consulte --dry-run --with {name}.")
+        raise RuntimeError(f"{name} is unavailable. Run omafloat --dry-run --with {name}.")
     return binary
 
 
@@ -137,7 +148,7 @@ def execute(root, name, args):
     env = os.environ.copy()
     if name == "gtk-nocsd":
         if not args:
-            raise ValueError("Informe um aplicativo GTK.")
+            raise ValueError("Specify a GTK application.")
         env["LD_PRELOAD"] = os.pathsep.join(filter(None, [binary, env.get("LD_PRELOAD")]))
         command = args
     elif name == "ripdrag":
@@ -150,7 +161,7 @@ def execute(root, name, args):
         if len(args) == 2 and args[0] == "register":
             prefix = Path(args[1]).expanduser().resolve()
             if not (prefix / "system.reg").is_file():
-                raise ValueError("Informe um prefixo Wine já inicializado.")
+                raise ValueError("Specify an initialized Wine prefix.")
             env["WINEPREFIX"] = str(prefix)
             command = ["pipeasio-register"]
         elif not args and Path(binary).name == "pipeasio-settings":
@@ -158,7 +169,7 @@ def execute(root, name, args):
         elif not args and Path(binary).name == "pipeasio-manage":
             command = [binary, "--json", "list"]
         else:
-            raise ValueError("Para registrar, use --tool pipeasio register CAMINHO_DO_PREFIXO.")
+            raise ValueError("To register the driver, run omafloat --tool pipeasio register PREFIX_PATH.")
     else:
         command = [binary, *(args or SERVICES.get(name, []))]
     os.execvpe(command[0], command, env)
@@ -177,7 +188,7 @@ def services(root, start):
         if status == 0:
             continue
         if status != 1:
-            raise RuntimeError(f"Não foi possível consultar o processo {name}.")
+            raise RuntimeError(f"Could not check whether {name} is running.")
         subprocess.run(["systemd-run", "--user", "--collect", "--unit", unit,
                         "--property=PartOf=graphical-session.target", "--property=Type=exec",
                         resolve(root, name, selected), *SERVICES[name]], check=True, timeout=15)
@@ -196,25 +207,25 @@ def registrations(root, data, selected, protocols):
         scheme, sep, app = pair.partition("=")
         if (not sep or not re.fullmatch(r"[a-z][a-z0-9+.-]*", scheme)
                 or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", app)):
-            raise ValueError("Use --heroic-protocol esquema=ID_DO_HEROIC.")
+            raise ValueError("Use --heroic-protocol SCHEME=ID.")
         if not (Path.home() / ".config/heroic/GamesConfig" / f"{app}.json").is_file():
-            raise ValueError(f"Aplicativo do Heroic não encontrado: {app}")
+            raise ValueError(f"Heroic application not found: {app}")
         path = data / "applications" / f"omafloat-heroic-{scheme}.desktop"
         if path in result:
-            raise ValueError(f"Protocolo duplicado: {scheme}")
+            raise ValueError(f"Duplicate protocol: {scheme}")
         command = desktop_path(resolve(root, "heroic", selected))
         result[path] = (
             f'[Desktop Entry]\nType=Application\nName=Heroic ({scheme})\nNoDisplay=true\n'
             f'Exec="{command}" {app} %u\nMimeType=x-scheme-handler/{scheme};\n')
     for path in result:
         if os.path.lexists(path):
-            raise RuntimeError(f"Registro já existente: {path}")
+            raise RuntimeError(f"Registration already exists: {path}")
     return result
 
 
 def desktop_path(command):
     if not os.path.isabs(command) or any(c in command for c in '"\\`$%\r\n'):
-        raise ValueError(f"Caminho incompatível com Exec em arquivo desktop: {command}")
+        raise ValueError(f"Invalid path for the desktop entry's Exec field: {command}")
     return command
 
 

@@ -66,8 +66,12 @@ end
 local function overview()
   if hl.plugin.hymission then hl.plugin.hymission.toggle("forceall") end
 end
-o.bind("SUPER + grave", "OmaFloat: all windows", overview)
-o.bind("SUPER + SHIFT + grave", "OmaFloat: Spotlight",
+o.bind("SUPER + E", "OmaFloat: all windows", overview)
+if omarchy_default_bindings ~= false then
+  -- The stock Apps shortcut targets omarchy.dock, disabled by the profile.
+  o.rebind("SUPER + ALT + SPACE", "OmaFloat: Launchpad", { panel = "io.github.andyweiboan.launchpad" })
+end
+o.bind("SUPER + SHIFT + E", "OmaFloat: Spotlight",
   "omarchy-shell shell toggle io.github.maajix.spotlight '{}'")
 o.bind("SUPER + D", "OmaFloat: show desktop", 'python3 "$HOME/.config/omafloat/desktop.py" desktop')
 

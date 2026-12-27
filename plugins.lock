@@ -11,6 +11,8 @@ shell seabass.clamshell seabass-tech/omarchy-clamshell c7aa5421ff455d1b19f16225c
 shell odock hisnameismarco/odock 9298f7c6e13af4079d5a65f068f64fdf5e63ed35
 shell com.lefteros.somnius.oma-top-menu Somnius/oma.top.menu 27a2919f363ebe69933fcf3c695f3e19fdd8a6fb
 shell io.github.maajix.spotlight maajix/omarchy-spotlight 445c8baf363c9838b03ce38e8eda4fcdd037c652
+shell tornikegomareli.spaces tornikegomareli/omarchy-spaces a95724534ff5d2369b4c5e19649a6aa8f1216ca1
+shell io.github.andyweiboan.launchpad AndyWeiBoan/omarchy-launchpad 94cc5b130f2e313f395d83a2173fa47df77c9834
 shell henri.desktop-icons Henri1130/omarchy-desktop-icons eacdd3cdc307f3d5ce90624b8051eddb29115755
 shell jovibe.notify-center Joweb1/omarchy-notify-center a0ff3d3db5b536124b535cd89dee056e595f2ad8
 shell io.github.fabandrade88.omawidgets fabandrade88/OmaWidgets 1aa8a88bb940e0ade54b58f19517b7c451257e60

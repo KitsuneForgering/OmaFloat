@@ -12,18 +12,18 @@ from native import ctl
 
 FLOATING = 'o.workspace_mode({ default = "floating" })\n'
 TILING = 'o.workspace_mode({ default = "dwindle" })\n'
-# Só o menu Appearance > Workspace Layout do Omarchy grava este valor.
+# Only Omarchy's Appearance > Workspace Layout menu writes this value.
 SCROLLING = 'o.workspace_mode({ default = "scrolling" })\n'
 
 
 def overrides(default):
     if default.parent.is_symlink():
-        raise RuntimeError(f"Diretório de layouts vinculado: {default.parent}")
+        raise RuntimeError(f"The layout directory is a symlink: {default.parent}")
     paths = sorted(p for p in default.parent.glob("*.lua")
                    if re.fullmatch(r"[1-9][0-9]*", p.stem))
     for path in paths:
         if path.is_symlink() or not path.is_file():
-            raise RuntimeError(f"Layout não gerenciável: {path}")
+            raise RuntimeError(f"Cannot manage layout: {path}")
     return paths
 
 
@@ -54,13 +54,13 @@ def toggle(state):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         marker = json.loads((store / "active.json").read_text())
         if marker["phase"] != "installed":
-            raise RuntimeError("Perfil indisponível durante instalação ou recuperação.")
+            raise RuntimeError("The profile is unavailable during installation or recovery.")
         default = state / "omarchy/workspace-layouts/default.lua"
         if default.is_symlink():
-            raise RuntimeError("O arquivo de layout foi substituído por um link.")
+            raise RuntimeError("The layout file was replaced with a symlink.")
         previous = default.read_text()
         if previous not in (FLOATING, TILING, SCROLLING):
-            raise RuntimeError("Layout global editado externamente. Verifique default.lua.")
+            raise RuntimeError("The global layout was changed outside OmaFloat. Check default.lua.")
         target = TILING if previous == FLOATING else FLOATING
         archive = archive_overrides(default, store / marker["folder"] / "after")
         try:
@@ -76,12 +76,12 @@ def toggle(state):
             replace(default, previous)
             ctl("reload")
             raise
-    return "Flutuante" if target == FLOATING else "Mosaico"
+    return "Floating" if target == FLOATING else "Tiling"
 
 
 if __name__ == "__main__":
     try:
         message = toggle(Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state"))
     except (OSError, KeyError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
-        message = f"Falha ao trocar de layout: {exc}"
+        message = f"Failed to switch layouts: {exc}"
     subprocess.run(["notify-send", "OmaFloat", message])

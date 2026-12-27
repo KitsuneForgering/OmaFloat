@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Perfil reversível do Omarchy. Execute como usuário da sessão."""
+"""Manage the OmaFloat profile for Omarchy. Run as the desktop user."""
 import argparse
 import copy
 import fcntl
@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE / "profile"))
 import native
 import layout
 import integrations
+from build_cache import BuildCache
 
 HOME = Path.home()
 CONFIG = HOME / ".config"
@@ -50,12 +51,18 @@ MONITORS = CONFIG / "hypr/monitors.lua"
 # Settings the profile's own plugins write. --enable brings them back.
 PLUGIN_SETTINGS = ("shell.toml", "dynamic-island.json", "island.json", "spotlight.json",
                    "oma-top-menu.json", "notify-center.toml")
-REPLACED = {"omarchy.dock", "omarchy.notifications", "omarchy.audio"}
+REPLACED = {"omarchy.dock", "omarchy.notifications", "omarchy.audio", "omarchy.workspaces"}
+ISLAND = "io.github.ofa14-prog.dynamic-island"
+SPACES = "tornikegomareli.spaces"
+LAUNCHPAD = "io.github.andyweiboan.launchpad"
+TOP_MENU = "com.lefteros.somnius.oma-top-menu"
+WIDGETS = "io.github.fabandrade88.omawidgets"
+SHELL_WAIT = 30
 COMMIT = "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947"
 
 
-def run(*args, cwd=None):
-    subprocess.run(args, cwd=cwd, check=True)
+def run(*args, cwd=None, stdout=None):
+    subprocess.run(args, cwd=cwd, stdout=stdout, check=True)
 
 
 def read(path):
@@ -87,10 +94,10 @@ def sources():
         if not (re.fullmatch(r"[a-zA-Z0-9][\w.-]*", name)
                 and re.fullmatch(r"[\w.-]+/[\w.-]+", repo)
                 and re.fullmatch(r"[a-f0-9]{40}", rev)):
-            raise ValueError(f"Entrada inválida em plugins.lock: {line}")
+            raise ValueError(f"Invalid entry in plugins.lock: {line}")
         rows.append((method, name, repo, rev))
     if len({row[1] for row in rows}) != len(rows):
-        raise ValueError("Identificador duplicado em plugins.lock")
+        raise ValueError("Duplicate ID in plugins.lock")
     return rows
 
 
@@ -101,7 +108,7 @@ def checkout(path, repo, revision):
     run("git", "fetch", "-q", "--depth=1", "origin", revision, cwd=path)
     run("git", "checkout", "-q", "--detach", revision, cwd=path)
     if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=path, text=True).strip() != revision:
-        raise RuntimeError(f"Revisão incorreta: {repo}")
+        raise RuntimeError(f"Unexpected revision for {repo}")
 
 
 def integrate(plugins):
@@ -109,7 +116,7 @@ def integrate(plugins):
     def replace(path, original, replacement):
         text = path.read_text()
         if text.count(original) != 1:
-            raise RuntimeError(f"Adaptador incompatível: {path}")
+            raise RuntimeError(f"Incompatible adapter for {path}")
         path.write_text(text.replace(original, replacement))
 
     dock = plugins / "odock"
@@ -156,7 +163,7 @@ def adapt_menu(bridge):
     kill = """self.hypr(f'hl.dsp.window.kill({{ window = "address:{self.address}" }})')"""
     anchor = '        prefix = "app"\n        items = []'
     if source.count(kill) != 3 or source.count(anchor) != 1:
-        raise RuntimeError("Menu global incompatível com o adaptador OmaFloat.")
+        raise RuntimeError("The global menu is incompatible with the OmaFloat adapter.")
     source = source.replace(kill, 'self.oma_action("quit")')
     source = source.replace('    def app_menu(self):', '''    def oma_action(self, action):
         path = os.path.expanduser("~/.config/omafloat/desktop.py")
@@ -169,31 +176,43 @@ def adapt_menu(bridge):
                               ("Toggle Focus Mode", "focus"), ("File Shelf", "shelf")]:
             items.append(self.item(prefix, label, self.oma_action(action)))''')
     if "hl.dsp.window.kill" in source or "def oma_action" not in source:
-        raise RuntimeError("O menu ainda contém uma ação de encerramento forçado.")
+        raise RuntimeError("The menu still contains a force-quit action.")
     compile(source, str(bridge), "exec")
     bridge.write_text(source)
 
 
-def prepare(stage, rows, abi):
+def prepare(stage, rows, cache):
     profile, plugins = stage / "profile", stage / "plugins"
     shutil.copytree(HERE / "profile", profile, ignore=shutil.ignore_patterns("__pycache__"))
     plugins.mkdir()
     manifests, modules = [], []
     for method, name, repo, rev in rows:
-        print(f"Preparando {repo} ({rev[:10]})", flush=True)
         if method == "system":
             continue
+        print(f"Preparing {repo} ({rev[:10]})", flush=True)
         src = (plugins if method == "shell" else stage) / name
-        checkout(src, repo, rev)
         if method == "shell":
+            checkout(src, repo, rev)
             run("omarchy", "plugin", "validate", src)
             manifest = read(src / "manifest.json")
             if manifest["id"] != name:
-                raise RuntimeError(f"ID inesperado em {repo}")
+                raise RuntimeError(f"Unexpected plugin ID in {repo}")
             manifests.append(manifest)
-        elif method == "go":
+            continue
+        if method not in ("go", "make", "cmake"):
+            raise ValueError(method)
+        outputs = [name] if method == "go" else [name + ".so"]
+        if method != "go":
+            modules.append(name)
+        if name == "hymission":
+            outputs.append("hymission-search-input")
+        component = cache.component(name, method, repo, rev, outputs)
+        if component.reuse():
+            continue
+        checkout(src, repo, rev)
+        if method == "go":
             run("go", "build", "-C", src, "-mod=readonly", "-o", profile / name, ".")
-        elif method in ("make", "cmake"):
+        else:
             if method == "make":
                 run("make", "-j2", cwd=src)
                 binary = src / (name + ".so")
@@ -207,59 +226,174 @@ def prepare(stage, rows, abi):
                 if name == "hymission":
                     shutil.copy2(src / "build/hymission-search-input", profile)
             shutil.copy2(binary, profile / (name + ".so"))
-            modules.append(name)
-        else:
-            raise ValueError(method)
-    write(profile / "abi.json", {"abi": abi, "modules": modules})
+        component.save()
+    write(profile / "abi.json", {"abi": cache.abi, "modules": modules})
     integrate(plugins)
     return manifests
 
 
-def shell_plugins():
-    return json.loads(subprocess.check_output(["omarchy", "plugin", "list", "--json"],
-                                              text=True, timeout=10))
+def shell_ipc(*args, timeout=10):
+    env = os.environ.copy()
+    env.setdefault("OMARCHY_SHELL_IPC_TIMEOUT", "8s")
+    try:
+        return subprocess.check_output(args, text=True, stderr=subprocess.PIPE,
+                                       timeout=timeout, env=env)
+    except subprocess.TimeoutExpired as error:
+        raise TimeoutError("omarchy-shell did not respond to " + " ".join(args)) from error
+    except subprocess.CalledProcessError as error:
+        message = (error.stderr or "").strip()
+        if message == "omarchy-shell is not responding":
+            raise TimeoutError(message) from error
+        raise RuntimeError(message or str(error)) from error
+
+
+def shell_query(deadline, *args):
+    timeout = 10 if deadline is None else min(10, deadline - time.monotonic())
+    if timeout <= 0:
+        raise TimeoutError("Timed out checking shell plugins.")
+    return json.loads(shell_ipc(*args, timeout=timeout))
+
+
+def shell_plugins(deadline=None):
+    return shell_query(deadline, "omarchy", "plugin", "list", "--json")
+
+
+def spaces_visible(deadline):
+    # listPlugins only reports placement, even when the QML failed to load.
+    slots = shell_query(deadline, "omarchy-shell", "shell", "debugBarGeometry")
+    return any(slot["id"] == SPACES and slot["section"] == "right"
+               and slot["visible"] and slot["itemVisible"] for slot in slots)
 
 
 def enabled(items):
     return {item["id"] for item in items if item["enabled"]}
 
 
-def configure(base, manifests):
+def arrange_bar(bar):
+    # The island is a separate layer. The bar cannot measure its width or
+    # move its own widgets out of the way when the island expands.
+    bar.pop("centerAnchor", None)
+    layout = bar["layout"]
+    sections = ("left", "centerBegin", "center", "centerEnd", "right", "tray")
+    entries = [item for section in sections for item in layout.get(section, [])]
+    by_id = {item["id"]: item for item in entries}
+    left = ["omarchy.menu", TOP_MENU]
+    right = [SPACES, "omarchy.tray", "omarchy.indicators", "omarchy.bluetooth",
+             "omarchy.network", "ssupt.audio-control", "omarchy.power",
+             "jovibe.notify-center", WIDGETS]
+    by_id.setdefault("omarchy.tray", {"id": "omarchy.tray"})
+    # The island owns the clock and media. Keep the calendar and the
+    # dedicated player accessible from the drawer.
+    placed = set(left + right + ["omarchy.clock", "omarchy.media"])
+    layout.update(left=[by_id[k] for k in left if k in by_id],
+                  centerBegin=[], center=[], centerEnd=[],
+                  right=[by_id[k] for k in right if k in by_id],
+                  tray=[item for item in entries if item["id"] not in placed])
+
+
+def widget_grid(monitors):
+    # OmaWidgets shares one setting between outputs. Leave a quarter of
+    # the shortest logical height for the bar, margins and visible dock.
+    heights = []
+    for monitor in monitors:
+        axis = "width" if monitor.get("transform", 0) % 2 else "height"
+        heights.append(monitor[axis] / monitor["scale"])
+    available = int(min(heights) * 0.75) if heights else 4 * 120 + 30
+    # Performance spans two cells. All six defaults fit in four rows
+    # with two columns or three rows with three. Minimum tile size is 88.
+    columns, rows = (2, 4) if available >= 4 * 88 + 30 else (3, 3)
+    side = (available - (rows - 1) * 10) // rows
+    return dict(compact=True, columns=columns, tileSize=max(88, min(120, side)),
+                spacing=10, cardWidth=340)
+
+
+def configure(base, manifests, monitors=()):
     cfg = copy.deepcopy(base)
     bar = cfg.setdefault("bar", {})
     bar.pop("id", None)
     layout = bar.setdefault("layout", {})
+    spaces = next((item for entries in layout.values() for item in entries if item["id"] == SPACES),
+                  {"id": SPACES, "perMonitor": True})
     cfg["plugins"] = []
     for section, entries in layout.items():
         layout[section] = [item for item in entries if item["id"].startswith("omarchy.")
-                           and item["id"] != "omarchy.audio"]
+                           and item["id"] not in REPLACED]
     old_disabled = set(cfg.get("disabledPlugins", []))
-    cfg["disabledPlugins"] = sorted((old_disabled | REPLACED) - {m["id"] for m in manifests})
-    # The native minimize command checks this preference even when ODock owns the dock.
-    if cfg.get("dock", {}).get("visibility") == "off":
-        cfg["dock"]["visibility"] = "first-app"
+    ids = {m["id"] for m in manifests}
+    disabled = (old_disabled | REPLACED) - ids
+    if ISLAND in ids:
+        disabled.discard("omarchy.tray")
     for manifest in manifests:
         item = {"id": manifest["id"]}
         if item["id"] == "odock":
-            pinned = cfg.get("dock", {}).get("pinned", [])
-            if pinned:
-                item["items"] = [{"desktop": app} for app in pinned if isinstance(app, str)]
+            dock = cfg.get("dock", {})
+            visibility = dock.get("visibility", "first-app")
+            if visibility == "off":
+                disabled.add("odock")
+                continue
+            item.update(autohide=visibility != "always", showWhenEmpty=visibility == "first-app",
+                        edge=dock.get("position", "bottom"))
+            items = []
+            if LAUNCHPAD in ids:
+                items.append({"label": "Launchpad", "glyph": "󰀻",
+                              "exec": f"omarchy-shell shell toggle {LAUNCHPAD}"})
+            pinned = dock.get("pinned", [])
+            if isinstance(pinned, list):
+                items.extend({"desktop": app} for app in pinned if isinstance(app, str))
+            item["items"] = items
+        elif item["id"] == SPACES:
+            # Keep the application menu anchored as workspace icons appear.
+            layout.setdefault("right", []).insert(0, spaces)
+            continue
+        elif item["id"] == TOP_MENU:
+            item["spacing"] = "compact"
+        elif item["id"] == "tmn73.calendar":
+            item.update(format="dd", verticalFormat="dd", announceLeadMinutes=0)
+        elif item["id"] == WIDGETS:
+            item.update(widget_grid(monitors))
         if "bar-widget" in manifest["kinds"]:
-            section = manifest.get("barWidget", {}).get("defaultSection", "right")
+            section = "tray" if ISLAND in ids else manifest.get("barWidget", {}).get("defaultSection", "right")
             layout.setdefault(section, []).append(item)
         else:
             cfg["plugins"].append(item)
+    if ISLAND in ids:
+        arrange_bar(bar)
+    cfg["disabledPlugins"] = sorted(disabled)
     return cfg
 
 
-def wait_shell(expected, forbidden):
-    run("omarchy-shell", "shell", "reloadPlugins")
-    for _ in range(50):
-        actual = enabled(shell_plugins())
-        if expected <= actual and not actual & forbidden:
-            return
-        time.sleep(.15)
-    raise RuntimeError(f"Plugins ausentes: {expected-actual}. Ainda ativos: {actual & forbidden}")
+def wait_shell(expected, forbidden, *, verify_spaces=False):
+    deadline = time.monotonic() + SHELL_WAIT
+    restart_at = None
+    restarted = False
+    detail = "No response from the shell."
+    try:
+        shell_ipc("omarchy-shell", "shell", "reloadPlugins", timeout=min(10, SHELL_WAIT))
+    except TimeoutError as error:
+        # The reload may already be running. Only retry the read-only query.
+        detail = str(error)
+    while time.monotonic() < deadline:
+        try:
+            actual = enabled(shell_plugins(deadline))
+            missing, stale = expected - actual, actual & forbidden
+            if missing or stale:
+                detail = " ".join(f"{label}: {', '.join(sorted(ids))}." for label, ids in
+                                  (("Missing plugins", missing), ("Still active", stale)) if ids)
+            elif not verify_spaces or spaces_visible(deadline):
+                return
+            else:
+                detail = "Spaces is configured but not visible on the right of the bar."
+                if restart_at is None:
+                    restart_at = time.monotonic() + 5
+                elif not restarted and time.monotonic() >= restart_at:
+                    print(detail, "Restarting the Omarchy shell.", flush=True)
+                    run("omarchy", "restart", "shell")
+                    restarted = True
+                    deadline = time.monotonic() + SHELL_WAIT
+        except TimeoutError as error:
+            detail = str(error)
+        time.sleep(min(.15, max(0, deadline - time.monotonic())))
+    raise RuntimeError(f"The shell did not confirm the plugin changes within {SHELL_WAIT} s. {detail}")
 
 
 def validate_hypr():
@@ -297,7 +431,7 @@ def missing_packages(groups):
             continue
         group, origin, package, *command = line.split()
         if origin not in wanted or not re.fullmatch(r"[a-z0-9][a-z0-9+._-]*", package):
-            raise ValueError(f"Entrada inválida em packages.lock: {line}")
+            raise ValueError(f"Invalid entry in packages.lock: {line}")
         if (group in groups and package not in wanted[origin]
                 and not (command and shutil.which(command[0]))):
             wanted[origin].append(package)
@@ -306,7 +440,7 @@ def missing_packages(groups):
             # pacman -T prints what is not satisfied, honouring "provides".
             result = subprocess.run(["pacman", "-T", *packages], capture_output=True, text=True)
             if result.returncode not in (0, 127):
-                raise RuntimeError(f"pacman -T falhou: {result.stderr.strip()}")
+                raise RuntimeError(f"pacman -T failed: {result.stderr.strip()}")
             wanted[origin] = result.stdout.split()
     return wanted
 
@@ -321,7 +455,7 @@ def install_packages(groups):
         packages = wanted[origin]
         if not packages:
             continue
-        print(f"Instalando pacotes ({origin}):", " ".join(packages), flush=True)
+        print(f"Installing packages ({origin}):", " ".join(packages), flush=True)
         run(*command, *packages)
         with (STORE / "packages-installed.txt").open("a") as log:
             log.writelines(f"{origin} {name}\n" for name in packages)
@@ -336,27 +470,27 @@ def preflight(info, commands=True):
     if (version.get("dirty") or version.get("commit") != COMMIT or not version.get("abiHash")
             or version["abiHash"] != installed["abiHash"] or macros.get("GIT_COMMIT_HASH") != COMMIT
             or any(macros.get(lib.upper() + "_VERSION") != installed["build" + lib] for lib in libs)):
-        raise RuntimeError("Perfil fixado no Hyprland 0.57.2. Confira a ABI e os headers.")
+        raise RuntimeError("OmaFloat requires Hyprland 0.57.2. Check the ABI and headers.")
     if set(info["native"]) != {"hyprbars"} or not Path("/usr/lib/omarchy-hyprland-titlebars/titlebars.so").is_file():
-        raise RuntimeError("Esperado apenas o titlebars nativo. Não descarrego módulos externos sem origem conhecida.")
+        raise RuntimeError("Only Omarchy titlebars should be loaded. Cannot safely unload unknown modules.")
     if not REPLACED <= {p["id"] for p in info["shell"] if p["firstParty"]}:
-        raise RuntimeError("Shell do Omarchy incompatível com o perfil.")
+        raise RuntimeError("This version of the Omarchy shell is incompatible with OmaFloat.")
     for cmd in ("git", "cmake", "make", "pkg-config", "go", "omarchy-shell") if commands else ():
         if not shutil.which(cmd):
-            raise RuntimeError(f"Dependência ausente: {cmd}")
+            raise RuntimeError(f"Missing dependency: {cmd}")
     validate_hypr()
     if os.path.lexists(PROFILE):
-        raise RuntimeError(f"Diretório já ocupado: {PROFILE}")
+        raise RuntimeError(f"Directory already in use: {PROFILE}")
     for path in [*FILES.values(), PLUGINS]:
         if path.is_symlink() or (path.exists() and (path.is_dir() if path != PLUGINS else not path.is_dir())):
-            raise RuntimeError(f"Caminho não gerenciável: {path}")
+            raise RuntimeError(f"Cannot manage path: {path}")
     store_device = next(p for p in (STORE, *STORE.parents) if p.exists()).stat().st_dev
     if CONFIG.stat().st_dev != store_device or SHELL.parent.stat().st_dev != store_device:
-        raise RuntimeError("O backup e os plugins precisam estar no mesmo sistema de arquivos.")
+        raise RuntimeError("The backup and plugins must be on the same filesystem.")
     configure(read(SHELL if SHELL.exists() else DEFAULT_SHELL), [])
     layout.overrides(LAYOUT)
     if "default.hypr.omarchy" not in HYPR.read_text():
-        raise RuntimeError("Esperada configuração Lua do Omarchy.")
+        raise RuntimeError("Expected an Omarchy Lua configuration.")
 
 
 def snapshot(folder, info):
@@ -376,7 +510,7 @@ def snapshot(folder, info):
     for path in overrides:
         shutil.copy2(path, before / "layouts" / path.name)
     info["layouts"] = [path.name for path in overrides]
-    info.update(files=files, had_plugins=PLUGINS.exists(),
+    info.update(files=files, had_plugins=PLUGINS.exists(), build_cache=1,
                 shell_ids=[name for method, name, *_ in sources() if method == "shell"],
                 modules=[name for method, name, *_ in sources() if method in ("make", "cmake")],
                 paths={k: str(v) for k, v in FILES.items()})
@@ -415,14 +549,22 @@ def activate(folder, stage, manifests, settings=None):
     # Trackpad's horizontal "scroll_move" conflicts with workspace swiping.
     write(TRACKPAD, {"swipe4": False, "drag3fg": True, "macosAccel": False})
     trackpad = PLUGINS / "xuanping.trackpad/bin/trackpad-pack"
-    run(trackpad, "apply")
+    run(trackpad, "apply", stdout=subprocess.DEVNULL)
     native.load(PROFILE)
     write(HYPR, HYPR.read_text() + '\n-- OmaFloat\ndofile(os.getenv("HOME") .. "/.config/omafloat/profile.lua")\n')
     native.ctl("reload")
     validate_hypr()
-    write(SHELL, configure(base, manifests))
-    expected = {m["id"] for m in manifests}
-    wait_shell(expected, REPLACED | (set(info["third_party"]) - expected))
+    installed = {m["id"] for m in manifests}
+    monitors = json.loads(native.ctl("-j", "monitors")) if WIDGETS in installed else []
+    cfg = configure(base, manifests, monitors)
+    expected = installed - set(cfg["disabledPlugins"])
+    forbidden = REPLACED | ((installed | set(info["third_party"])) - expected)
+    if ISLAND in expected:
+        configure_island(native.effects_mode(STORE))
+        expected.add("omarchy.tray")
+        forbidden.update({"omarchy.clock", "omarchy.media"})
+    write(SHELL, cfg)
+    wait_shell(expected, forbidden, verify_spaces=SPACES in expected)
     validate_hypr()
     integrations.services(PROFILE, True)
     write(ACTIVE, {"folder": folder.name, "phase": "installed"})
@@ -432,22 +574,22 @@ def restore(folder):
     before, after = folder / "before", folder / "after"
     info = read(folder / "inventory.json")
     if info["paths"] != {k: str(v) for k, v in FILES.items()}:
-        raise RuntimeError("HOME ou XDG_STATE_HOME mudou desde a instalação.")
+        raise RuntimeError("HOME or XDG_STATE_HOME has changed since installation.")
     for key in [*info["files"], "shell.json"]:
         if not (before / key).is_file():
-            raise RuntimeError(f"Backup incompleto: {key}")
+            raise RuntimeError(f"Incomplete backup: {key}")
     if (folder / "moved").exists() and not (before / "plugins").is_dir():
-        raise RuntimeError("Backup dos plugins ausente. Nenhum arquivo foi substituído.")
+        raise RuntimeError("Plugin backup is missing. No files were replaced.")
     for name in info.get("layouts", []):
         if not (before / "layouts" / name).is_file():
-            raise RuntimeError(f"Backup de layout ausente: {name}")
+            raise RuntimeError(f"Missing layout backup: {name}")
     write(ACTIVE, {"folder": folder.name, "phase": "recovering"})
     after.mkdir(exist_ok=True)
-    print(f"Restaurando configurações. Cópia do perfil removido em {after}", flush=True)
+    print(f"Restoring settings. Saving a copy of the removed profile in {after}", flush=True)
     # Preserve later user edits even if recovery is interrupted and retried.
     for key, path in FILES.items():
         if path.is_symlink() or (path.exists() and not path.is_file()):
-            raise RuntimeError(f"Conflito na restauração: {path}")
+            raise RuntimeError(f"Restore conflict: {path}")
         if path.exists() and not (after / key).exists():
             write(after / key, path)
     write(SHELL, configure(read(before / "shell.json"), []))
@@ -466,7 +608,7 @@ def restore(folder):
             if not (folder / ("created-" + path.name)).exists() or not path.exists():
                 continue
             if path.is_symlink() or not path.is_file() or path.read_bytes() != content.encode():
-                warnings.append(f"Registro editado preservado: {path}")
+                warnings.append(f"Kept modified registration: {path}")
                 continue
             path.unlink()
             if path.suffix == ".desktop":
@@ -500,7 +642,7 @@ def restore(folder):
                 if name in native.modules():
                     native.ctl("plugin", "unload", str(PROFILE / (name + ".so")))
                     if name in native.modules():
-                        warnings.append(f"Módulo ainda ativo: {name}")
+                        warnings.append(f"Module still loaded: {name}")
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 warnings.append(str(error))
         PROFILE.rename(after / "profile")
@@ -522,57 +664,90 @@ def restore(folder):
     ACTIVE.unlink()
     saved = before / "monitors.lua"
     if saved.is_file() and (not MONITORS.is_file() or MONITORS.read_bytes() != saved.read_bytes()):
-        print(f"monitors.lua mudou desde a instalação e foi mantido. Original em {saved}")
+        print(f"Kept your changes to monitors.lua. Original saved in {saved}")
     if warnings:
-        print("Arquivos restaurados. Reinicie a sessão para concluir a recuperação:", *warnings,
+        print("Files restored. Log out and back in to finish recovery:", *warnings,
               sep="\n", file=sys.stderr)
     else:
-        print("Perfil anterior restaurado.")
+        print("Previous profile restored.")
+
+
+def configure_island(mode):
+    # The island's glass helper can switch compositor blur back on after
+    # a reload, even when the profile explicitly disabled it.
+    path = FILES["dynamic-island.json"]
+    cfg = read(path) if path.exists() else {}
+    glass = mode == "full"
+    if cfg.get("glass") is not glass:
+        cfg["glass"] = glass
+        write(path, cfg)
 
 
 def effects(value):
-    marker = STORE / "reduced-effects"
     if not ACTIVE.exists() or read(ACTIVE)["phase"] != "installed":
-        raise RuntimeError("Instale o perfil antes de ajustar os efeitos.")
-    if value == "reduced":
-        marker.touch()
-    else:
-        marker.unlink(missing_ok=True)
-    native.ctl("reload")
-    validate_hypr()
+        raise RuntimeError("Install and enable the profile before changing effects.")
+    previous = native.effects_mode(STORE)
+    island = FILES["dynamic-island.json"]
+    saved = island.read_text() if island.exists() else None
+
+    def select(mode):
+        for name in ("reduced", "full"):
+            marker = STORE / (name + "-effects")
+            if mode == name:
+                marker.touch()
+            else:
+                marker.unlink(missing_ok=True)
+
+    configure_island(value)
+    switched = False
+    try:
+        switched = native.set_glass(PROFILE, value == "full")
+        select(value)
+        native.ctl("reload")
+        validate_hypr()
+    except BaseException:
+        select(previous)
+        if saved is None:
+            island.unlink(missing_ok=True)
+        else:
+            write(island, saved)
+        if switched:
+            native.set_glass(PROFILE, value != "full")
+        native.ctl("reload")
+        raise
 
 
 def disable():
     if not ACTIVE.exists():
         if DISABLED.exists():
-            print("OmaFloat já está desativado.")
+            print("OmaFloat is already disabled.")
             return
-        raise RuntimeError("Nenhum perfil ativo.")
+        raise RuntimeError("No active profile.")
     state = read(ACTIVE)
     if state["phase"] != "installed":
-        raise RuntimeError("Instalação interrompida. Execute omafloat --uninstall.")
+        raise RuntimeError("Installation interrupted. Run omafloat --uninstall.")
     folder = STORE / state["folder"]
     restore(folder)
     write(DISABLED, {"folder": folder.name})
-    print("OmaFloat desativado. Use omafloat --enable para religar sem recompilar.")
+    print("OmaFloat disabled. Run omafloat --enable to use it again without rebuilding.")
 
 
 def enable():
     if ACTIVE.exists():
         if read(ACTIVE)["phase"] != "installed":
-            raise RuntimeError("Instalação interrompida. Execute omafloat --uninstall.")
-        print("OmaFloat já está ativo.")
+            raise RuntimeError("Installation interrupted. Run omafloat --uninstall.")
+        print("OmaFloat is already active.")
         return
     if not DISABLED.exists():
-        raise RuntimeError("Nada para religar. Use omafloat --install.")
+        raise RuntimeError("No disabled profile found. Run omafloat --install.")
     old = STORE / read(DISABLED)["folder"]
     after = old / "after"
     for name, source in (("plugins.lock", HERE / "plugins.lock"),
                          ("integrations.lock", HERE / "profile/integrations.lock")):
         if (old / name).read_bytes() != source.read_bytes():
-            raise RuntimeError(f"{name} mudou. Use omafloat --install para recompilar.")
+            raise RuntimeError(f"{name} has changed. Run omafloat --install to rebuild.")
     if not (after / "profile").is_dir() or not (after / "plugins").is_dir():
-        raise RuntimeError(f"Arquivos do perfil ausentes em {after}. Use omafloat --install.")
+        raise RuntimeError(f"Profile files are missing from {after}. Run omafloat --install.")
     stored = read(old / "inventory.json")
     with tempfile.TemporaryDirectory(dir=STORE) as tmp:
         stage = Path(tmp)
@@ -593,12 +768,18 @@ def enable():
             restore(folder)
             raise
     DISABLED.unlink()
-    print("OmaFloat ativado. Backup em", folder)
+    print("OmaFloat enabled. Backup saved in", folder)
 
 
 def short(path):
     text = str(path)
     return "~" + text[len(str(HOME)):] if text.startswith(str(HOME) + os.sep) else text
+
+
+def profile_status():
+    if ACTIVE.exists():
+        return "active" if read(ACTIVE)["phase"] == "installed" else "recovery needed"
+    return "disabled" if DISABLED.exists() else "not installed"
 
 
 def show_plan(selected, registrations, extras):
@@ -608,65 +789,193 @@ def show_plan(selected, registrations, extras):
 
     def section(title, lines):
         print("\n" + (f"\033[1m{title}\033[0m" if color else title))
-        for line in lines or ["nada"]:
+        for line in lines or ["None"]:
             print("  " + line)
 
-    status = ("ativo" if ACTIVE.exists() else "desativado" if DISABLED.exists()
-              else "não instalado")
-    print(f"OmaFloat: plano de instalação (nada foi alterado). Perfil: {status}.")
-    section("Será desativado enquanto o perfil estiver ativo",
+    print(f"OmaFloat installation plan. No changes made. Profile: {profile_status()}.")
+    section("Disabled while OmaFloat is active",
             sorted(set(info["third_party"]) | REPLACED))
-    for title, method in (("Plugins da shell", ("shell",)),
-                          ("Módulos compilados", ("make", "cmake", "go"))):
+    for title, method in (("Shell plugins", ("shell",)),
+                          ("Compiled modules", ("make", "cmake", "go"))):
         names = [name.split(".")[-1] for how, name, *_ in rows if how in method]
         section(f"{title} ({len(names)})",
                 [", ".join(names[i:i + 4]) for i in range(0, len(names), 4)])
-    section("Arquivos guardados antes de qualquer mudança",
+    section("Files to back up before making changes",
             [short(path) for path in [PLUGINS, *FILES.values(), MONITORS] if path.exists()])
-    section("Arquivos que o perfil pode criar", [short(path) for path in [PROFILE, *registrations,
-                                 *(p for p in FILES.values() if not p.exists())]])
-    section("Layouts por workspace suspensos",
+    section("Files the profile may create",
+            [short(path) for path in [PROFILE, *registrations, *(p for p in FILES.values() if not p.exists())]])
+    section("Workspace layouts to suspend",
             [f"workspace {path.stem}" for path in layout.overrides(LAYOUT)])
     wanted = missing_packages({"core", *extras})
-    section("Pacotes a instalar (pedem autorização via pkexec)",
+    section("Packages to install (authorization via pkexec)",
             [f"{origin}: {' '.join(names)}" for origin, names in wanted.items() if names])
-    section("Opcionais",
+    section("Optional integrations",
             [f"{'[x]' if name in selected else '[ ]'} {name}" for name in integrations.catalog()]
-            + ([] if selected else ["use --install-all para todos, ou --with nome,nome"]))
+            + ([] if selected else ["Use --install-all for all integrations or --with name,name to select a few."]))
     if not ACTIVE.exists():
         preflight(info, commands=False)
-        print("\nSistema compatível.")
+        print("\nSystem checks passed.")
+
+
+def interactive():
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def confirm(question):
+    return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+
+
+def offer_reboot():
+    if interactive():
+        try:
+            reboot = confirm("Save your work. Close all applications and restart now?")
+        except (EOFError, KeyboardInterrupt):
+            print()
+        else:
+            if reboot:
+                run("omarchy", "system", "reboot")
+                return
+    print("To restart later, run omarchy system reboot.")
+
+
+def choose(title, options, back="Back"):
+    choices = {str(i): option for i, option in enumerate(options, 1)}
+    print(f"\n{title}\n")
+    for number, (label, _) in choices.items():
+        print(f"  {number}  {label}")
+    print(f"  0  {back}\n")
+    while True:
+        answer = input("Choose an option: ").strip().lower()
+        if answer in ("", "0", "q"):
+            return None
+        if answer in choices:
+            return choices[answer]
+        print(f"Enter a number from 0 to {len(options)}.")
+
+
+def choose_integrations():
+    descriptions = {
+        "wnfp": "Use the desktop file picker in Wine apps",
+        "xembsni": "Show legacy tray icons",
+        "xwaylandvideobridge": "Share your screen with XWayland apps",
+        "heroic": "Open custom links in Heroic games",
+        "yabridge": "Use Windows audio plugins on Linux",
+        "ripdrag": "Drag and drop files from a floating shelf",
+        "wl-clip-persist": "Keep clipboard contents after apps close",
+        "gtk-nocsd": "Disable client-side decorations for a GTK app",
+        "pipeasio": "Use ASIO with PipeWire in Wine (AUR)",
+        "dethumb": "Show thumbnails for .desktop and .exe files",
+    }
+    choices = {str(i): name for i, name in enumerate(integrations.catalog(), 1)}
+    print("\nOptional integrations\n")
+    for number, name in choices.items():
+        print(f"  {number:>2}  {name:<20}  {descriptions.get(name, '')}")
+    while True:
+        answer = input("\nEnter numbers separated by commas, or press Enter to go back: ").strip()
+        if answer.lower() in ("", "0", "q"):
+            return []
+        numbers = dict.fromkeys(part.strip() for part in answer.split(","))
+        if numbers.keys() <= choices.keys():
+            return [choices[n] for n in numbers]
+        print("Choose numbers from the list, for example 2,6.")
+
+
+def menu():
+    while True:
+        status = profile_status()
+        title = f"OmaFloat  |  Profile: {status}"
+        options = []
+        if status == "active":
+            title += f"  |  Effects: {native.effects_mode(STORE)}"
+            options.extend([("Change visual effects", "--effects"),
+                            ("Disable OmaFloat and keep the build", "--disable")])
+        if status == "disabled":
+            options.append(("Enable OmaFloat without rebuilding", "--enable"))
+        if status in ("not installed", "disabled"):
+            options.extend([("Preview installation", "--dry-run"),
+                            ("Install the base profile", "--install"),
+                            ("Install with all optional integrations", "--install-all"),
+                            ("Choose optional integrations", "--with")])
+        if status == "recovery needed":
+            options.append(("Restore Omarchy after an interrupted operation", "--uninstall"))
+        elif status != "not installed":
+            options.append(("Uninstall OmaFloat", "--uninstall"))
+
+        choice = choose(title, options, "Exit")
+        if not choice:
+            return None
+        label, action = choice
+        args = [action]
+        if action == "--dry-run":
+            show_plan({}, [], [])
+            continue
+        if action == "--with":
+            names = choose_integrations()
+            if not names:
+                continue
+            label = "Install with " + ", ".join(names)
+            args = ["--install", "--with", ",".join(names)]
+        elif action == "--effects":
+            effect = choose("Visual effects", [("Standard (Omarchy defaults)", "standard"),
+                                               ("Reduced (no animations or blur)", "reduced"),
+                                               ("Full (HyprGlass)", "full")])
+            if not effect:
+                continue
+            label = f"Switch to {effect[1]} effects"
+            args.append(effect[1])
+        if args[0] in ("--install", "--install-all", "--enable"):
+            print("Save your work first. Loading native plugins can end your session.")
+        if confirm(f"{label}?"):
+            return args
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--install", action="store_true", help="instalar o perfil sem os opcionais")
+    mode.add_argument("--menu", action="store_true", help="open the interactive menu (default in a terminal)")
+    mode.add_argument("--install", action="store_true", help="install the base profile")
     mode.add_argument("--install-all", action="store_true",
-                      help="instalar o perfil com todos os opcionais")
-    mode.add_argument("--uninstall", action="store_true", help="restaurar o Omarchy anterior")
-    mode.add_argument("--enable", action="store_true", help="religar um perfil desativado")
+                      help="install the profile with all optional integrations")
+    mode.add_argument("--uninstall", action="store_true",
+                      help="remove OmaFloat and restore your previous Omarchy settings")
+    mode.add_argument("--enable", action="store_true", help="enable a disabled profile without rebuilding")
     mode.add_argument("--disable", action="store_true",
-                      help="voltar ao Omarchy sem descartar o que foi compilado")
-    mode.add_argument("--effects", choices=("reduced", "full"),
-                      help="desligar ou religar animações, desfoque e vidro")
-    mode.add_argument("--tool", nargs=argparse.REMAINDER, help="executar uma integração e seus argumentos")
+                      help="restore Omarchy and keep the existing build")
+    mode.add_argument("--effects", choices=("standard", "reduced", "full"),
+                      help="use Omarchy effects, reduce effects or enable HyprGlass")
+    mode.add_argument("--tool", nargs=argparse.REMAINDER, help="run an integration with the supplied arguments")
     parser.add_argument("--dry-run", action="store_true",
-                        help="mostrar o plano de instalação sem alterar nada")
-    parser.add_argument("--with", dest="extras", default="", metavar="LISTA",
-                        help="integrações opcionais separadas por vírgula")
-    parser.add_argument("--heroic-protocol", action="append", default=[], metavar="ESQUEMA=ID",
-                        help="associar um protocolo personalizado ao Heroic")
+                        help="preview the installation without making changes")
+    parser.add_argument("--with", dest="extras", default="", metavar="LIST",
+                        help="select optional integrations by name, separated by commas")
+    parser.add_argument("--heroic-protocol", action="append", default=[], metavar="SCHEME=ID",
+                        help="register a custom protocol with Heroic")
     args = parser.parse_args()
+    if args.menu or len(sys.argv) == 1:
+        if args.menu and len(sys.argv) != 2:
+            parser.error("use --menu on its own")
+        if not interactive():
+            if args.menu:
+                parser.error("--menu requires an interactive terminal")
+            parser.print_help()
+            return
+        try:
+            selection = menu()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if not selection:
+            return
+        args = parser.parse_args(selection)
     installing = args.install or args.install_all
     other = args.uninstall or args.enable or args.disable or args.effects or args.tool is not None
     if other and (args.dry_run or args.extras or args.heroic_protocol):
-        parser.error("--dry-run, --with e --heroic-protocol valem só para a instalação")
+        parser.error("--dry-run, --with and --heroic-protocol only apply to installation")
     if not (installing or other or args.dry_run):
-        parser.error("escolha uma ação, por exemplo --install ou --dry-run")
+        parser.error("choose an action such as --install or --dry-run")
     if args.tool is not None:
         if not args.tool:
-            parser.error("use --tool NOME [argumentos]")
+            parser.error("use --tool NAME [arguments]")
         integrations.execute(PROFILE, args.tool[0], args.tool[1:])
         return
     extras = list(filter(None, args.extras.split(",")))
@@ -676,8 +985,8 @@ def main():
         extras.append("heroic")
     unknown = sorted(set(extras) - set(integrations.catalog()))
     if unknown:
-        raise ValueError(f"Integração desconhecida: {', '.join(unknown)}. "
-                         f"Opções: {', '.join(integrations.catalog())}")
+        raise ValueError(f"Unknown integration: {', '.join(unknown)}. "
+                         f"Available integrations: {', '.join(integrations.catalog())}")
     if args.dry_run:
         selected = integrations.plan(extras, strict=False)
         registrations = [] if ACTIVE.exists() or not args.heroic_protocol else [
@@ -686,13 +995,14 @@ def main():
         show_plan(selected, registrations, extras)
         return
     if os.geteuid() == 0:
-        raise RuntimeError("Execute como usuário da sessão, sem sudo.")
+        raise RuntimeError("Run as the desktop user without sudo.")
     os.umask(0o077)
     STORE.mkdir(parents=True, exist_ok=True)
     with (STORE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if args.effects:
             effects(args.effects)
+            print(f"Visual effects set to {args.effects}.")
             return
         if args.enable:
             enable()
@@ -700,61 +1010,71 @@ def main():
         if args.disable:
             disable()
             return
-        if ACTIVE.exists():
+        if args.uninstall:
+            if ACTIVE.exists():
+                restore(STORE / read(ACTIVE)["folder"])
+            elif DISABLED.exists():
+                DISABLED.unlink()
+                print("OmaFloat uninstalled. Omarchy was already restored.")
+                return
+            else:
+                print("No active profile.")
+                return
+        elif ACTIVE.exists():
             state = read(ACTIVE)
-            if args.uninstall:
-                restore(STORE / state["folder"])
-            elif state["phase"] == "installed":
+            if state["phase"] == "installed":
                 stored = read(STORE / state["folder"] / "inventory.json")
                 if extras and (set(extras) != set(stored.get("integrations", {}))
                                or sorted(args.heroic_protocol) != stored.get("protocols", [])):
-                    raise RuntimeError("Desinstale antes de mudar as integrações do perfil.")
-                print("OmaFloat já instalado.")
+                    raise RuntimeError("Uninstall OmaFloat before changing the selected integrations.")
+                print("OmaFloat is already installed.")
             else:
-                raise RuntimeError("Instalação interrompida. Execute omafloat --uninstall.")
+                raise RuntimeError("Installation interrupted. Run omafloat --uninstall.")
             return
-        if args.uninstall:
-            if DISABLED.exists():
-                DISABLED.unlink()
-                print("OmaFloat desinstalado. O Omarchy já estava restaurado.")
-            else:
-                print("Nenhum perfil ativo.")
-            return
-        rows = sources()
-        # Fail on an unsupported system before installing any package.
-        preflight(inventory(), commands=False)
-        install_packages({"core", *extras})
-        selected = integrations.plan(extras)
-        registrations = integrations.registrations(PROFILE, DATA, selected, args.heroic_protocol)
+        else:
+            install(extras, args.heroic_protocol)
+    offer_reboot()
+
+
+def install(extras, heroic_protocol):
+    rows = sources()
+    # Fail on an unsupported system before installing any package.
+    preflight(inventory(), commands=False)
+    install_packages({"core", *extras})
+    selected = integrations.plan(extras)
+    registrations = integrations.registrations(PROFILE, DATA, selected, heroic_protocol)
+    info = inventory()
+    preflight(info)
+    print("Plugins to replace:", ", ".join(sorted(set(info["third_party"]) | REPLACED)))
+    print("The entire plugin directory will be backed up. Managed files:",
+          *FILES.values(), sep="\n  ")
+    print("Plugins run with your user permissions. Backups are stored in", STORE)
+    with tempfile.TemporaryDirectory(dir=STORE) as tmp:
+        stage = Path(tmp)
+        cache = BuildCache(STORE, stage / "profile", info["hyprland"]["abiHash"], HERE)
+        manifests = prepare(stage, rows, cache)
+        if selected:
+            integrations.prepare(selected, stage, checkout, cache)
         info = inventory()
+        info["integrations"] = selected
+        info["protocols"] = sorted(heroic_protocol)
+        info["registrations"] = {str(p): text for p, text in registrations.items()}
         preflight(info)
-        print("Serão substituídos:", ", ".join(sorted(set(info["third_party"]) | REPLACED)))
-        print("O diretório de plugins anterior será guardado inteiro. Arquivos gerenciados:",
-              *FILES.values(), sep="\n  ")
-        print("Os plugins executam código com as permissões da sessão. Backup em", STORE)
-        with tempfile.TemporaryDirectory(dir=STORE) as tmp:
-            stage = Path(tmp)
-            manifests = prepare(stage, rows, info["hyprland"]["abiHash"])
-            if selected:
-                integrations.prepare(selected, stage, checkout)
-            info = inventory()
-            info["integrations"] = selected
-            info["protocols"] = sorted(args.heroic_protocol)
-            info["registrations"] = {str(p): text for p, text in registrations.items()}
-            preflight(info)
-            folder = Path(tempfile.mkdtemp(prefix="backup-", dir=STORE))
-            snapshot(folder, info)
-            try:
-                activate(folder, stage, manifests)
-            except BaseException:
-                restore(folder)
-                raise
-            DISABLED.unlink(missing_ok=True)
-            print("OmaFloat instalado. Inventário e backup em", folder)
+        folder = Path(tempfile.mkdtemp(prefix="backup-", dir=STORE))
+        snapshot(folder, info)
+        try:
+            activate(folder, stage, manifests)
+        except BaseException:
+            restore(folder)
+            raise
+        DISABLED.unlink(missing_ok=True)
+        print("OmaFloat installed. Inventory and backup saved in", folder)
 
 
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError, KeyboardInterrupt) as exc:
-        sys.exit(f"omafloat: {exc or 'interrompido'}")
+    except KeyboardInterrupt:
+        sys.exit("omafloat: interrupted")
+    except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError) as exc:
+        sys.exit(f"omafloat: {exc}")
