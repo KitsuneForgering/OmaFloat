@@ -30,6 +30,7 @@ ACTIVE = STORE / "active.json"
 # Points at the backup that holds the build of a disabled profile.
 DISABLED = STORE / "disabled.json"
 SHELL = CONFIG / "omarchy/shell.json"
+MENU = CONFIG / "omarchy/extensions/omarchy-menu.jsonc"
 DEFAULT_SHELL = Path(os.getenv("OMARCHY_PATH") or "/usr/share/omarchy") / "config/omarchy/shell.json"
 PLUGINS = SHELL.parent / "plugins"
 HYPR = CONFIG / "hypr/hyprland.lua"
@@ -269,6 +270,53 @@ def spaces_visible(deadline):
 
 def enabled(items):
     return {item["id"] for item in items if item["enabled"]}
+
+
+def menu_items(text):
+    # Match Omarchy's MenuModel.js: full-line comments and trailing commas.
+    text = re.sub(r"^\s*//[^\n]*", "", text, flags=re.MULTILINE)
+    menu = json.loads(re.sub(r",(\s*[}\]])", r"\1", text) if text.strip() else "{}")
+    if not isinstance(menu, dict):
+        raise ValueError("Expected an Omarchy menu object.")
+    return menu, menu["items"] if isinstance(menu.get("items"), dict) else menu
+
+
+def install_apps_menu(folder):
+    if MENU.is_symlink() or (MENU.exists() and not MENU.is_file()):
+        raise RuntimeError(f"Cannot manage path: {MENU}")
+    menu, items = menu_items(MENU.read_text() if MENU.exists() else "")
+    if MENU.exists():
+        write(folder / "before" / MENU.name, MENU)
+    # Keep the apps provider for search. Only selecting the row opens the grid.
+    previous = items.get("apps")
+    items["apps"] = {"icon": "󰀻", "label": "Apps", "aliases": ["app", "applications"],
+                     "provider": "apps", **(previous if isinstance(previous, dict) else {}),
+                     "action": f"omarchy-shell shell summon {LAUNCHPAD}"}
+    write(folder / "apps-menu.json", menu)
+    write(MENU, folder / "apps-menu.json")
+
+
+def restore_apps_menu(folder):
+    installed = folder / "apps-menu.json"
+    original = folder / "before" / MENU.name
+    if not installed.is_file() or MENU.is_symlink() or not MENU.is_file():
+        return
+    if MENU.read_bytes() == installed.read_bytes():
+        if original.exists():
+            write(MENU, original)
+        else:
+            MENU.unlink()
+        return
+    # Keep unrelated menu edits and leave a later Apps override alone.
+    write(folder / "after" / MENU.name, MENU)
+    menu, items = menu_items(MENU.read_text())
+    if items.get("apps") == menu_items(installed.read_text())[1]["apps"]:
+        previous = menu_items(original.read_text())[1] if original.exists() else {}
+        if "apps" in previous:
+            items["apps"] = previous["apps"]
+        else:
+            del items["apps"]
+        write(MENU, menu)
 
 
 def arrange_bar(bar):
@@ -576,6 +624,8 @@ def activate(folder, stage, manifests, settings=None):
         run("omarchy", "toggle", "bar", "off")
         if BAR_OFF.exists():
             raise RuntimeError("Omarchy could not show the top bar.")
+    if LAUNCHPAD in expected:
+        install_apps_menu(folder)
     write(SHELL, cfg)
     wait_shell(expected, forbidden, verify_spaces=SPACES in expected)
     validate_hypr()
@@ -668,6 +718,10 @@ def restore(folder):
     write(SHELL, before / "shell.json")
     if "shell.json" not in info["files"]:
         SHELL.unlink()
+    try:
+        restore_apps_menu(folder)
+    except (OSError, ValueError) as error:
+        warnings.append(f"Could not restore {MENU}: {error}")
     if (before / "bar-off").is_file() and not os.path.lexists(BAR_OFF):
         write(BAR_OFF, before / "bar-off")
         try:
@@ -820,11 +874,12 @@ def show_plan(selected, registrations, extras):
         section(f"{title} ({len(names)})",
                 [", ".join(names[i:i + 4]) for i in range(0, len(names), 4)])
     section("Files to back up before making changes",
-            [short(path) for path in [PLUGINS, *FILES.values(), MONITORS, BAR_OFF] if path.exists()])
+            [short(path) for path in [PLUGINS, *FILES.values(), MONITORS, BAR_OFF, MENU] if path.exists()])
     if BAR_OFF.is_file():
         print("  OmaFloat will show the hidden top bar while the profile is active.")
+    missing = [path for path in (*FILES.values(), MENU) if not path.exists()]
     section("Files the profile may create",
-            [short(path) for path in [PROFILE, *registrations, *(p for p in FILES.values() if not p.exists())]])
+            [short(path) for path in [PROFILE, *registrations, *missing]])
     section("Workspace layouts to suspend",
             [f"workspace {path.stem}" for path in layout.overrides(LAYOUT)])
     wanted = missing_packages({"core", *extras})

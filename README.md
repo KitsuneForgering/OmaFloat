@@ -166,7 +166,7 @@ xembsni and wl-clip-persist run as temporary user services tied to the session, 
 
 The Dynamic Island sits in the center, the global menu on the left, and [Spaces](https://github.com/tornikegomareli/omarchy-spaces) on the right before the tray. Hover a workspace to preview its windows, scroll to switch, right-click for settings. The tray holds the calendar, player and secondary controls.
 
-[Launchpad](https://github.com/AndyWeiBoan/omarchy-launchpad) opens the application grid: type to filter, Tab to change page, Enter to open. Super+Space still opens the Omarchy menu.
+Press Super+Space and select **Apps** to open [Launchpad](https://github.com/AndyWeiBoan/omarchy-launchpad). Type to filter, Tab to change page, Enter to open. You can still search for apps directly in the Omarchy menu. Disabling or removing OmaFloat restores the previous Apps action.
 
 The dock inherits the position and pinned apps of Omarchy's dock. It hides while the workspace has windows and comes back when the pointer touches its edge. It stays out on an empty workspace, unless Omarchy's dock is set to `hidden`; `always` does not keep it on screen. With the dock `off`, Omarchy's minimize command is unavailable too.
 

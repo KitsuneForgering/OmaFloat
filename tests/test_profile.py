@@ -342,6 +342,44 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(aur[-1], "pipeasio")
         self.assertNotIn("sudo", repo + aur)
 
+    def with_launchpad(self):
+        def prepare(*args):
+            return self.prepare(*args) + [{"id": self.m["LAUNCHPAD"], "kinds": ["overlay"]}]
+        self.m["prepare"].side_effect = prepare
+        return self.m["MENU"]
+
+    def test_apps_menu_tracks_active_profile(self):
+        path = self.with_launchpad()
+        original = '{\n  // keep this\n  "items": {"apps": {"action": "custom"}, "notes": {"label": "Notes"},},\n}\n'
+        self.m["write"](path, original)
+        for activate, restore in [("--install", "--disable"), ("--enable", "--uninstall")]:
+            self.cli(activate)
+            items = self.m["read"](path)["items"]
+            self.assertEqual(items["apps"]["action"], "omarchy-shell shell summon io.github.andyweiboan.launchpad")
+            self.assertEqual(items["apps"]["provider"], "apps")
+            self.assertEqual(items["notes"]["label"], "Notes")
+            self.cli(restore)
+            self.assertEqual(path.read_text(), original)
+
+    def test_apps_menu_keeps_later_changes(self):
+        path = self.with_launchpad()
+        self.cli("--install")
+        self.m["write"](path, {**self.m["read"](path), "notes": {"label": "Notes"}})
+        self.cli("--disable")
+        self.assertEqual(self.m["read"](path), {"notes": {"label": "Notes"}})
+        self.cli("--enable")
+        self.m["write"](path, {"apps": {"action": "my-launcher"}})
+        self.cli("--uninstall")
+        self.assertEqual(self.m["read"](path)["apps"]["action"], "my-launcher")
+
+    def test_apps_menu_rollback_removes_new_extension(self):
+        path = self.with_launchpad()
+        self.m["wait_shell"].side_effect = [None, RuntimeError("validation"), None, None]
+        with self.assertRaisesRegex(RuntimeError, "validation"):
+            self.cli("--install")
+        self.assertFalse(path.exists())
+        self.check_restored()
+
     def hide_bar(self):
         flag = self.m["BAR_OFF"]
         self.m["write"](flag, "original")

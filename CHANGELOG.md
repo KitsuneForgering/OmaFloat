@@ -5,6 +5,7 @@
 ### Fixed
 
 - Installing or re-enabling OmaFloat now shows a hidden Omarchy bar so the global menu, Spaces and other widgets are visible. Disabling, uninstalling or rolling back restores the previous hidden state.
+- Super+Space → Apps now opens Launchpad while OmaFloat is active. The menu previously called the disabled Omarchy dock. App search still works, and deactivation restores the previous Apps action.
 
 ## 0.1.0 - 2026-12-27
 
