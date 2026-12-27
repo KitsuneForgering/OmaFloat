@@ -4,11 +4,11 @@
 
 # OmaFloat
 
-A floating-window profile for [Omarchy](https://omarchy.org). Windows open floating with title bars, sit next to a dock and a global menu, and can be snapped from the keyboard. Super+L switches the whole desktop back to tiling.
+OmaFloat opens windows with title bars on [Omarchy](https://omarchy.org). Drag them where you want, snap two side by side from the keyboard, or press **Super+L** to switch all numbered workspaces back to tiling.
 
-It is an optional layer on top of Omarchy. Your themes, native apps and most shortcuts stay, and one command takes you back.
+[Demo](#see-it-work) · [Requirements](#requirements) · [Install](#install) · [Shortcuts](#shortcuts) · [Recovery](#recovery) · [Changelog](CHANGELOG.md)
 
-**This first version is experimental.** It has been tried on one machine with one 1600×900 monitor. Read [known issues](#known-issues) before installing.
+**Experimental.** This profile targets Omarchy `4.6.3-1` and Hyprland `0.57.2`. Live testing has been limited to one machine at 1600×900. Check the [known issues](#known-issues) before installing.
 
 ![Three floating windows with title bars on an Omarchy desktop, with a global menu at the top and a dock at the bottom](docs/media/desktop.png)
 
@@ -27,6 +27,8 @@ It is an optional layer on top of Omarchy. Your themes, native apps and most sho
 
 [Watch the same demo as MP4](docs/media/demo.mp4) (11 seconds, no audio). It was recorded on a live session. The snap shortcuts were sent by a virtual keyboard; window placement and focus changes were scripted.
 
+Choose **Apps** from the Super+Space menu to open Launchpad, then type to filter the grid.
+
 ![The application grid filtered by the word "oma"](docs/media/launchpad.png)
 
 ## Requirements
@@ -40,24 +42,31 @@ The installer asks for missing packages from [packages.lock](profile/packages.lo
 
 ## Install
 
-Native plugins run inside the compositor, so a crash can end your session. Save your work and review the sources in [plugins.lock](plugins.lock) first. Run this in your graphical session as your normal user:
+Native plugins run inside the compositor, so a crash can end your session. Save your work and review [plugins.lock](plugins.lock) first.
+
+From a terminal in your Omarchy session, clone [v0.1.2](https://github.com/KitsuneForgering/OmaFloat/releases/tag/v0.1.2) and preview the changes as your normal user.
 
 ```bash
-git clone https://github.com/KitsuneForgering/OmaFloat.git
+git clone --branch v0.1.2 https://github.com/KitsuneForgering/OmaFloat.git
 cd OmaFloat
-./omafloat --dry-run    # preview, changes nothing
+./omafloat --dry-run
+```
+
+Check which plugins will be replaced, which files will be backed up and which packages are missing. Run the next command when you're ready to apply the base profile.
+
+```bash
 ./omafloat --install
 ```
 
 When it finishes, the desktop is in floating mode and the terminal asks whether to reboot. Press Enter to do it later with `omarchy system reboot`.
 
-Keep this folder while the profile is installed.
+Open two windows. Press **Super+Ctrl+Alt+Left** in one and **Super+Ctrl+Alt+Right** in the other to place them side by side. Keep the checkout so you can [disable or uninstall the profile](#go-back).
 
-OmaFloat shows the top bar on installation and reactivation. If it was hidden, disabling or uninstalling the profile hides it again. If the bar disappears while OmaFloat is already running, use `omarchy toggle bar off` to turn off Omarchy's hide-bar setting.
+OmaFloat shows the top bar on installation and reactivation. If it was hidden, disabling or uninstalling the profile hides it again.
 
 Running `./omafloat` with no options opens an interactive menu. It asks before applying changes: `y` or `yes` confirms, Enter cancels, `0` goes back or exits.
 
-**If the installation fails, run the same command again.** Each component is cached in `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat/build-cache/` as soon as it builds, and the cache survives rollback and uninstall. The installer prints `Reusing` for each one it recovers, after checking its source, revision, build method, architecture, contents, permissions and, for Hyprland modules, ABI. Anything missing or damaged is built again. Shell plugins are downloaded and validated on every install.
+If installation stops, follow the [recovery instructions](#recovery) before retrying.
 
 ## Go back
 
@@ -67,7 +76,7 @@ Running `./omafloat` with no options opens an interactive menu. It asks before a
 ./omafloat --uninstall    # previous Omarchy setup, ends the profile
 ```
 
-These also work from a TTY if the graphical session is broken. After an abrupt interruption, use `--uninstall`.
+Run `--enable` in a working Omarchy session. If the graphical session is broken, you can restore files from a TTY with `--disable` or `--uninstall`. After an interrupted installation, use `--uninstall`.
 
 `--enable` needs the same `plugins.lock` and `integrations.lock` as the install; if they changed, use `--install`. It restores panel settings saved in their own files, such as Spotlight's. Options stored inside `shell.json`, such as the dock's, return to the profile defaults.
 
@@ -78,7 +87,8 @@ These also work from a TTY if the graphical session is broken. After an abrupt i
 | Super+L | Switch the desktop between floating and tiling |
 | Super+E | All windows (overview). See [known issues](#known-issues) |
 | Super+Shift+E | Spotlight |
-| Super+Alt+Space | Application grid |
+| Super+Space → Apps | Open Launchpad from the Omarchy menu |
+| Super+Alt+Space | Open Launchpad directly |
 | Super+D | Show the desktop, or bring the windows back |
 | Super+Ctrl+Alt+Left / Right | Snap the floating window to a half |
 | Super+Ctrl+Alt+Up | Fill the screen |
@@ -193,11 +203,15 @@ Registered only when Omarchy's default gestures are enabled, and not yet tested 
 
 ## Recovery
 
+- **Build failed or rollback finished.** Fix the reported error and repeat the install command. The installer checks cached builds in `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat/build-cache/` and prints `Reusing` for each valid component. It downloads and validates shell plugins on every install.
+- **Installation interrupted or recovery needed.** From the checkout, run `./omafloat --uninstall` to restore the previous setup. If you recovered from a TTY, log back into Omarchy before retrying.
+- **The top bar disappeared.** Run `omarchy toggle bar off` to clear Omarchy's hide-bar setting. This brings the global menu and widgets back without reinstalling the profile.
+
 State lives in `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat`. `active.json` names the current `backup-*` folder, which holds the inventory, the manifest used and your previous files in `before/`.
 
 `~/.config/hypr/monitors.lua` is never overwritten on rollback; if it changed since install, you are told where the original is. Removed profile settings are kept in `after/` so you can recover later edits. They may contain personal data and take up space. Rollback covers the paths listed by `--dry-run`. It does not revert system packages, accounts, app data, caches or changes a plugin made elsewhere. Without IPC, files are restored and you need to restart the session.
 
-To update to a new revision, uninstall first, update this folder, then install again.
+To upgrade, uninstall from your current checkout first. Run `git fetch --tags`, then `git switch --detach TAG` with the tag from the [release page](https://github.com/KitsuneForgering/OmaFloat/releases). Preview the new install and use the same optional integrations you selected before.
 
 ## Development
 

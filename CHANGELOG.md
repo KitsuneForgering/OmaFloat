@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 - 2026-12-27
+
+### Documentation
+
+- The installation guide now checks out the release tag and separates the preview from activation.
+- The shortcut guide shows how to open Launchpad from the Omarchy menu or directly from the keyboard.
+- Recovery instructions distinguish failed builds from interrupted installs and explain when a working graphical session is required.
+
+The installer and desktop profile are unchanged from 0.1.1. Existing users can keep their current installation.
+
 ## 0.1.1 - 2026-12-27
 
 ### Fixed
