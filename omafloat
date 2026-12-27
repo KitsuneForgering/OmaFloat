@@ -37,6 +37,8 @@ HYPR = CONFIG / "hypr/hyprland.lua"
 PROFILE = CONFIG / "omafloat"
 LAYOUT = STATE / "omarchy/workspace-layouts/default.lua"
 TRACKPAD = HOME / ".local/state/omarchy/xuanping.trackpad/features.json"
+# Which block of ten workspaces each monitor owns, written by Omarchy.
+BLOCKS = STATE / "omarchy/monitors/workspaces"
 # Omarchy's bar toggle uses HOME even when XDG_STATE_HOME is set.
 BAR_OFF = HOME / ".local/state/omarchy/toggles/bar-off"
 FILES = {"shell.json": SHELL, "default.lua": LAYOUT, "features.json": TRACKPAD,
@@ -603,7 +605,17 @@ def activate(folder, stage, manifests, settings=None):
     trackpad = PLUGINS / "xuanping.trackpad/bin/trackpad-pack"
     run(trackpad, "apply", stdout=subprocess.DEVNULL)
     native.load(PROFILE)
-    write(HYPR, HYPR.read_text() + '\n-- OmaFloat\ndofile(os.getenv("HOME") .. "/.config/omafloat/profile.lua")\n')
+    if BLOCKS.is_file():
+        write(folder / "before/monitor-workspaces", BLOCKS)
+    # Workspace numbering has to be in place before Omarchy loads its own.
+    config, found = re.subn(
+        r"""^(?=require\(\s*["']default\.hypr\.omarchy["']\s*\))""",
+        '-- OmaFloat workspaces\ndofile(os.getenv("HOME") .. "/.config/omafloat/workspaces.lua")\n',
+        HYPR.read_text(), count=1, flags=re.MULTILINE)
+    if not found:
+        print("Omarchy is not loaded by a plain require in hyprland.lua. "
+              "Keeping its workspace numbering.", file=sys.stderr)
+    write(HYPR, config + '\n-- OmaFloat\ndofile(os.getenv("HOME") .. "/.config/omafloat/profile.lua")\n')
     native.ctl("reload")
     validate_hypr()
     installed = {m["id"] for m in manifests}
@@ -699,6 +711,8 @@ def restore(folder):
             write(path, before / key)
         else:
             path.unlink(missing_ok=True)
+    if (before / "monitor-workspaces").is_file():
+        write(BLOCKS, before / "monitor-workspaces")
     if PROFILE.exists():
         for name in reversed(info["modules"]):
             try:

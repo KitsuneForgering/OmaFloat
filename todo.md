@@ -38,6 +38,7 @@ As dez integrações ficam em [integrations.lock](profile/integrations.lock). O 
 - [ ] **Posicionamento e encaixe inteligentes** — medir a cascata nativa, o encaixe e os limites da área útil. Verificar que mover uma janela entre telas continua possível.
 - [ ] **Continuidade de sessão** — recuperar aplicativos, geometrias e áreas de trabalho sem relançar processos em duplicidade. Distinguir a recuperação da sessão do rollback de configuração.
 - [ ] **Central de controle** — reunir áudio, rede, dispositivos, energia e notificações com um único responsável por ajuste.
+- [ ] Numeração de workspaces pelas telas ativas (0.1.3, simulada): testar com monitor em clamshell, espelhado e estendido; rever o destino das janelas ao reabrir a tampa e o rótulo do Spaces no segundo bloco.
 - [ ] **Layout adaptativo** — testar escala mista e mudança de monitor. Definir como alternar entre o painel de monitores do Omarchy e o HyprDynamicMonitors sem concorrência.
 - [ ] **Compartilhamento** — oferecer arquivos, texto e links aos destinos disponíveis. Integrar uma prateleira temporária de arquivos (*File Shelf*) para arrastar e soltar.
 

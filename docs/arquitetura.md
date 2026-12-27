@@ -55,4 +55,5 @@ Como o dock nativo, restaurar uma janela a traz para o workspace atual. "Mostrar
 | Botões à esquerda | Configuração | `profile.lua` | Manual, pendente |
 | Minimizar uma janela | Nativo | comando nativo | `test_window_vs_app` (simulado) |
 | Ocultar e mostrar app | Adaptador | `desktop.py` | `test_window_vs_app` |
+| Numeração pelas telas ativas | Patch pontual no carregamento | `workspaces.lua` | `test_lua_numbering_follows_active_screens` (simulado) |
 | Reversão | Código próprio | `omafloat` | Testes de instalação e rollback |

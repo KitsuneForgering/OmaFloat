@@ -44,10 +44,10 @@ The installer asks for missing packages from [packages.lock](profile/packages.lo
 
 Native plugins run inside the compositor, so a crash can end your session. Save your work and review [plugins.lock](plugins.lock) first.
 
-From a terminal in your Omarchy session, clone [v0.1.2](https://github.com/KitsuneForgering/OmaFloat/releases/tag/v0.1.2) and preview the changes as your normal user.
+From a terminal in your Omarchy session, clone [v0.1.3](https://github.com/KitsuneForgering/OmaFloat/releases/tag/v0.1.3) and preview the changes as your normal user.
 
 ```bash
-git clone --branch v0.1.2 https://github.com/KitsuneForgering/OmaFloat.git
+git clone --branch v0.1.3 https://github.com/KitsuneForgering/OmaFloat.git
 cd OmaFloat
 ./omafloat --dry-run
 ```
@@ -98,7 +98,13 @@ Super+L applies to all numbered workspaces, including future ones and new monito
 
 While the profile is active it replaces Omarchy's three-layout cycle: Super+Alt+L, the XF86Display key and clicking the active workspace no longer cycle layouts. Per-workspace layout exceptions are kept in the backup and restored on uninstall.
 
+## Workspaces and monitors
+
+Numbering follows the active screens. One screen (laptop alone, clamshell or mirrored) starts at workspace 1. A second extended screen gets the next block of ten, 11-20.
+
 ## Known issues
+
+- Workspace numbering has not been tried live with an external monitor. In the simulation, windows from the external monitor moved to the laptop after closing and reopening the lid.
 
 - Super+E and Super+Shift+E have not been pressed in a live session yet.
 - In the overview, title bars stay where they were while the windows shrink.
@@ -211,7 +217,7 @@ State lives in `${XDG_STATE_HOME:-$HOME/.local/state}/omafloat`. `active.json` n
 
 `~/.config/hypr/monitors.lua` is never overwritten on rollback; if it changed since install, you are told where the original is. Removed profile settings are kept in `after/` so you can recover later edits. They may contain personal data and take up space. Rollback covers the paths listed by `--dry-run`. It does not revert system packages, accounts, app data, caches or changes a plugin made elsewhere. Without IPC, files are restored and you need to restart the session.
 
-To upgrade, uninstall from your current checkout first. Run `git fetch --tags`, then `git switch --detach TAG` with the tag from the [release page](https://github.com/KitsuneForgering/OmaFloat/releases). Preview the new install and use the same optional integrations you selected before.
+If `plugins.lock` and `integrations.lock` are unchanged, run `--disable`, switch to the new tag and run `--enable`. To upgrade to a release that changes `plugins.lock` or `integrations.lock`, uninstall from your current checkout first. Run `git fetch --tags`, then `git switch --detach TAG` with the tag from the [release page](https://github.com/KitsuneForgering/OmaFloat/releases). Preview the new install and use the same optional integrations you selected before.
 
 ## Development
 

@@ -12,6 +12,7 @@ import unittest
 from unittest.mock import patch, Mock
 
 ROOT = Path(__file__).resolve().parents[1]
+OMARCHY = Path(os.getenv("OMARCHY_PATH") or "/usr/share/omarchy")
 
 
 class ProfileTest(unittest.TestCase):
@@ -33,6 +34,7 @@ class ProfileTest(unittest.TestCase):
         self.files = self.m["FILES"]
         for key in ["bindings.lua", "default.lua", "hyprland.lua"]:
             self.m["write"](self.files[key], "-- user data\n")
+        self.m["write"](self.files["hyprland.lua"], "-- user data\nrequire('default.hypr.omarchy')\n")
         self.m["write"](self.files["shell.json"], {
             "plugins": [{"id": "old.service"}],
             "dock": {"visibility": "always", "pinned": ["firefox"]},
@@ -149,6 +151,69 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(keep.read_text(), "keep")
         self.assertEqual({int(p.stem): p.read_text() for p in layout.overrides(default)}, original)
         self.assertEqual(next(self.m["STORE"].glob("backup-*/after/layouts-*/11.lua")).read_text(), "new")
+
+    @unittest.skipUnless(shutil.which("lua") and (OMARCHY / "default/hypr/monitor-workspaces.lua").is_file(),
+                         "Lua and Omarchy are required to test workspace numbering")
+    def test_lua_numbering_follows_active_screens(self):
+        script = r"""
+        package.path=arg[2].."/?.lua;"..package.path
+        local mons, wss, active = {}, {}, nil
+        local function ws(id) for _,w in ipairs(wss) do if w.id==id then return w end end end
+        local function mon(n) for _,m in ipairs(mons) do if m.name==n then return m end end end
+        local function add(id,m,win) local w={id=id,name=tostring(id),monitor=m,windows=win or 0}; wss[#wss+1]=w; return w end
+        local noop=function(k) return function(a) return {k,a} end end
+        o={bind_expressions={},shell_quote=function(s) return s end}
+        hl={get_monitors=function() return mons end,get_workspaces=function() return wss end,get_workspace=ws,get_monitor=mon,
+         get_active_window=function() end,get_active_monitor=function() return active end,on=function() end,timer=function() end,
+         dispatch=function(d) local k,a=d[1],d[2]
+          if k=="id" then ws(tonumber(a.workspace)).id=a.id
+          elseif k=="move" then ws(tonumber(a.workspace)).monitor=mon(a.monitor)
+          elseif k=="focus" and a.workspace then local id=tonumber(a.workspace); active.active_workspace=ws(id) or add(id,active)
+          elseif k=="focus" then active=mon(a.monitor) end end,
+         dsp={focus=noop("focus"),workspace={move=noop("move"),change_id=noop("id")},window={move=noop("w")}}}
+        package.loaded["default.hypr.paths"]={state_home=arg[1]}
+        os.execute("mkdir -p "..arg[1].."/omarchy/monitors")
+        io.open(arg[1].."/omarchy/monitors/workspaces","w"):write("0\t\tLAP\n1\t\tEXT\n")
+        dofile("profile/workspaces.lua")
+        assert(package.preload["default.hypr.monitor-workspaces"],"patch not applied")
+        local M=require("default.hypr.monitor-workspaces")
+        local function m(name,desc,id) local x={name=name,description=desc,id=id}; x.set_workspace=function(s,a) s.active_workspace=ws(tonumber(a.workspace)) end; return x end
+        local function run(list,added)
+         mons=list; active=list[1]
+         for _,w in ipairs(wss) do local ok=false for _,x in ipairs(list) do if w.monitor==x then ok=true end end if not ok then w.monitor=list[1] end end
+         for _,x in ipairs(list) do if not x.active_workspace then for _,w in ipairs(wss) do if w.monitor==x then x.active_workspace=w end end x.active_workspace=x.active_workspace or add(20+x.id,x) end end
+         M.reconcile(added)
+        end
+        local lap,ext=m("eDP","LAP",0),m("HDMI","EXT",1)
+        local function first(x) return M.workspace_id(x,1) end
+        local function reset(x) x.active_workspace=nil end
+        lap.active_workspace=add(1,lap,1); mons={lap}
+        run({lap}); assert(first(lap)==1)
+        -- A mirrored panel is not a screen of its own, so the external one starts at 1.
+        lap.is_mirror=true; mons={lap,ext}; active=ext; wss[1].monitor=ext; ext.active_workspace=wss[1]
+        M.reconcile("HDMI"); assert(first(ext)==1 and wss[1].id==1)
+        lap.is_mirror=false; reset(lap); reset(ext)
+        run({lap,ext},"HDMI"); assert(first(lap)==1 and first(ext)==11)
+        run({ext}); assert(first(ext)==1 and ext.active_workspace.id<=10)
+        reset(lap); run({lap,ext},"eDP"); assert(first(lap)==1 and first(ext)==11)
+        run({lap}); assert(first(lap)==1)
+        """
+        subprocess.run(["lua", "-", str(self.home / "state"), str(OMARCHY)],
+                       cwd=ROOT, text=True, input=script, check=True)
+
+    def test_workspace_numbering_loads_before_omarchy_and_is_reverted(self):
+        hypr, blocks = self.files["hyprland.lua"], self.m["BLOCKS"]
+        self.m["write"](hypr, "require('default.hypr.omarchy')\n")
+        self.old["hyprland.lua"] = hypr.read_bytes()
+        self.m["write"](blocks, "1\teDP-1\tpanel\n")
+        for activate, restore in [("--install", "--disable"), ("--enable", "--uninstall")]:
+            self.cli(activate)
+            text = hypr.read_text()
+            self.assertLess(text.index("omafloat/workspaces.lua"), text.index("default.hypr.omarchy"))
+            self.m["write"](blocks, "0\teDP-1\tpanel\n")
+            self.cli(restore)
+            self.assertEqual(blocks.read_text(), "1\teDP-1\tpanel\n")
+            self.check_restored()
 
     @unittest.skipUnless(shutil.which("lua"), "Lua is required to test keybindings")
     def test_lua_only_super_l_changes_layout(self):

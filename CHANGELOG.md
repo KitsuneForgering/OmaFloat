@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.3 - 2026-12-27
+
+### Fixed
+
+- Workspace numbering now follows the active screens. A single screen (laptop alone, clamshell or mirrored) uses 1-10 and a second extended screen uses 11-20. Before, Omarchy tied each block to a physical monitor, so a laptop or an external monitor on its own could start at 11. Disabling or uninstalling restores the previous numbering.
+
+Tested in a simulation. The same numbering logic was also run by hand in a live session with the laptop screen only; installing it through OmaFloat has not been tried live. Clamshell, mirrored and extended setups have not been tried with a monitor connected. In the simulation, windows from the external monitor moved to the laptop after a round trip through clamshell.
+
+To upgrade, run `--disable` with your current checkout, switch to `v0.1.3` and run `--enable`. No rebuild is needed.
+
 ## 0.1.2 - 2026-12-27
 
 ### Documentation
