@@ -1,0 +1,11 @@
+# nome método executável origem revisão-de-referência
+wnfp wine wnfp https://github.com/Camstraps/wine-native-file-picker 92902a348bb7b95d731716ddb2ca236183c3f834
+xembsni cargo xembsni https://github.com/jmylchreest/xembsni 1501eb54a145ba36abd8c35eadc90370e69e4de4
+xwaylandvideobridge kde xwaylandvideobridge https://github.com/KDE/xwaylandvideobridge e53bb12eeefee3c28a433760d95eb9bebe8047d1
+heroic script heroic-url-handler https://github.com/flatrick/heroic_wine_xdg-open fe39e199bcb35ea929424e19a59d760daf7a225f
+yabridge system yabridgectl https://github.com/robbert-vdh/yabridge 7529c2d67330f7507649e903ce90782b58153a95
+ripdrag cargo ripdrag https://github.com/nik012003/ripdrag d7e9c87be0d470cf4abc34f35a2bc7fce95fce91
+wl-clip-persist cargo wl-clip-persist https://github.com/Linus789/wl-clip-persist e26fde01c13922e3a65049dafb7d5adfbc52626e
+gtk-nocsd make libgtk-nocsd.so.0 https://codeberg.org/MorsMortium/GTK-NoCSD 5e933b813168e9bbf416d6b671633028c9980e93
+pipeasio system pipeasio-settings https://github.com/M0n7y5/pipeasio c88d61a888658bc8ef2f92969917115bcfa773bb
+dethumb cargo dethumb https://github.com/sachesi/dethumb 4f725a40d0b631a1722f0a03c086f8290265511b
