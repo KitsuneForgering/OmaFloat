@@ -459,6 +459,63 @@ def widget_grid(monitors, spacing):
     return dict(columns=columns, tileSize=max(88, min(120, side)))
 
 
+# Each row is one position in the dock, with desktop IDs in
+# preference order. Always prefer an exact match for the user's pin.
+DOCK_GROUPS = (
+    ("omarchy-browser", "firefox", "chromium", "google-chrome", "brave-browser", "zen"),
+    ("folio", "org.gnome.nautilus", "org.kde.dolphin", "thunar"),
+    ("omarchy-terminal", "foot", "kitty", "alacritty", "com.mitchellh.ghostty"),
+    ("omarchy-agent", "claude", "codex", "opencode"),
+    ("io.appflowy.appflowy", "appflowy"),
+    ("notion", "notion-app", "notion-desktop"),
+    ("md.obsidian.obsidian", "obsidian"),
+    ("app.inkdrop.inkdrop", "inkdrop"),
+    ("org.gnome.geary", "geary", "thunderbird", "gmail", "hey"),
+    ("io.element.element", "element-desktop", "element"),
+    ("com.discord.libdiscord", "com.discordapp.discord", "discord"),
+)
+
+
+def dock_apps():
+    from gi.repository import Gio
+    return {app.get_id().removesuffix(".desktop"): (app.get_categories() or "").split(";")
+            for app in Gio.AppInfo.get_all() if app.get_id() and app.should_show()
+            and hasattr(app, "get_categories")}
+
+
+def dock_pins(pinned):
+    if not isinstance(pinned, list) or not pinned:
+        return []
+    apps = dock_apps()
+    available = {app.casefold(): app for app in apps}
+    ranks = {name: index for index, group in enumerate(DOCK_GROUPS) for name in group}
+    categories = {"WebBrowser": ranks["omarchy-browser"], "FileManager": ranks["folio"],
+                  "TerminalEmulator": ranks["omarchy-terminal"], "Email": ranks["geary"]}
+    interchangeable = {ranks[name] for name in
+                       ("appflowy", "notion", "obsidian", "inkdrop", "element", "discord")}
+    selected = {}
+    for pin in pinned:
+        if not isinstance(pin, str):
+            continue
+        name = pin.removesuffix(".desktop")
+        key = name.casefold()
+        app = name if name in apps else available.get(key)
+        rank = ranks.get(key)
+        # Only the single-product groups can substitute another package ID.
+        if app is None and rank in interchangeable:
+            app = next((available[k] for k in DOCK_GROUPS[rank] if k in available), None)
+        if not app:
+            continue
+        if rank is None:
+            if key.startswith("omarchy-agent-"):
+                rank = ranks["omarchy-agent"]
+            else:
+                rank = min((categories[c] for c in apps[app] if c in categories),
+                           default=len(DOCK_GROUPS))
+        selected[app] = rank
+    return sorted(selected, key=selected.get)
+
+
 def configure(base, manifests, monitors=(), saved=None):
     cfg = copy.deepcopy(base)
     bar = cfg.setdefault("bar", {})
@@ -496,11 +553,9 @@ def configure(base, manifests, monitors=(), saved=None):
             item.update(showWhenEmpty=visibility != "hidden", edge=dock.get("position", "bottom"))
             items = []
             if LAUNCHPAD in ids:
-                items.append({"label": "Launchpad", "glyph": "󰀻",
+                items.append({"label": "Apps", "glyph": "󰀻",
                               "exec": f"omarchy-shell shell toggle {LAUNCHPAD}"})
-            pinned = dock.get("pinned", [])
-            if isinstance(pinned, list):
-                items.extend({"desktop": app} for app in pinned if isinstance(app, str))
+            items.extend({"desktop": app} for app in dock_pins(dock.get("pinned")))
             item["items"] = items
         elif item["id"] == SPACES:
             # Keep the application menu anchored as workspace icons appear.

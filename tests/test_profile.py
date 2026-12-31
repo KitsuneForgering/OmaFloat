@@ -26,6 +26,7 @@ class ProfileTest(unittest.TestCase):
         self.addCleanup(os.umask, os.umask(0o077))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
         self.m = runpy.run_path(str(ROOT / "omafloat"))["main"].__globals__
+        self.m["dock_apps"] = lambda: {"firefox": []}
         self.native = self.m["native"]
         self.enterContext(patch("os.geteuid", return_value=1000))
         self.enterContext(patch.object(self.native, "modules", return_value={}))
@@ -751,6 +752,22 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(layout["right"], [saved])
         self.assertNotIn(spaces, cfg["disabledPlugins"])
         self.assertEqual(self.m["configure"](cfg, manifests), cfg)
+
+    def test_dock_orders_installed_pins_and_resolves_package_ids(self):
+        expected = ["browser", "folio", "omarchy-terminal", "omarchy-agent-codex",
+                    "AppFlowy", "Notion", "md.obsidian.Obsidian", "app.inkdrop.Inkdrop",
+                    "org.gnome.Geary", "io.element.Element", "discord", "extra-z", "extra-a"]
+        apps = {name: [] for name in expected}
+        apps["browser"] = ["Network", "WebBrowser"]
+        apps["chromium"] = ["WebBrowser"]
+        self.m["dock_apps"] = lambda: apps
+        pins = ["extra-z", "com.discord.libdiscord", "missing", None, "extra-a",
+                "obsidian.desktop", *reversed(expected[:10]), "firefox", "discord.desktop"]
+        cfg = self.m["configure"]({"dock": {"pinned": pins}}, [{"id": "odock", "kinds": ["panel"]}])
+        self.assertEqual(cfg["plugins"][0]["items"], [{"desktop": app} for app in expected])
+        self.assertEqual(cfg["dock"]["pinned"], pins)
+        self.assertEqual(self.m["dock_pins"](["missing", "firefox", 1]), [])
+        self.assertEqual(self.m["dock_pins"](["com.discord.libdiscord"]), ["discord"])
 
     def test_dock_visibility_and_edge(self):
         manifests = [{"id": "odock", "kinds": ["panel"]}]
