@@ -29,7 +29,7 @@
       "tiles": {
         "clock": {"col": 7, "row": 0}
       },
-      "clockSeconds": true,
+      "clockSeconds": false,
       "timeFormat": "24h",
       "dateFormat": "dd-MM-yyyy",
       "cardWidth": 340,

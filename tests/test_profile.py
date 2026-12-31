@@ -279,7 +279,13 @@ class ProfileTest(unittest.TestCase):
         dofile("profile/profile.lua")
         assert(configs[1].plugin.hyprbars.bar_color_inactive == "rgb(ffffff)")
         assert(rules[1].match.focus == false)
-        assert(rules[1]["hyprbars:title_color"] == "rgba(11223380)")
+        assert(rules[1]["hyprbars:title_color"] == "rgba(112233b3)")
+        -- A low contrast theme gets a less faded title.
+        io.open(os.getenv("HOME") .. "/.local/state/omarchy/current/theme/colors.toml", "w")
+          :write('background = "#000000"\\nforeground = "#808080"\\n'):close()
+        configs, rules = {}, {}
+        dofile("profile/profile.lua")
+        assert(rules[1]["hyprbars:title_color"] == "rgba(808080f2)", rules[1]["hyprbars:title_color"])
         for _, c in ipairs(configs) do assert(c.animations == nil) end
         io.open(os.getenv("HOME") .. "/.local/state/omafloat/reduced-effects", "w"):close()
         configs = {}
@@ -381,6 +387,44 @@ class ProfileTest(unittest.TestCase):
         backup, = self.m["STORE"].glob("backup-*")
         self.assertEqual(set(self.m["read"](backup / "inventory.json")["integrations"]),
                          set(tools.catalog()))
+
+    def test_reinstall_all_restores_then_installs_without_reboot(self):
+        self.cli("--install")
+        old = self.m["read"](self.m["ACTIVE"])["folder"]
+        tools = self.m["integrations"]
+        with patch.object(tools, "local", return_value="/usr/bin/example"), \
+                patch.object(tools, "services"), patch.dict(self.m, offer_reboot=Mock()):
+            self.cli("--reinstall-all")
+            self.m["offer_reboot"].assert_not_called()
+            new = self.m["read"](self.m["ACTIVE"])["folder"]
+            self.assertNotEqual(old, new)
+            self.assertTrue((self.m["STORE"] / old / "after/profile").is_dir())
+            self.assertFalse(self.m["DISABLED"].exists())
+            self.m["install_packages"].assert_called_with({"core", *tools.catalog()})
+            self.cli("--uninstall")
+            self.check_restored()
+
+    def test_reinstall_failure_keeps_previous_build(self):
+        self.cli("--install")
+        with patch.dict(self.m, install=Mock(side_effect=RuntimeError("build failed")), offer_reboot=Mock()):
+            with self.assertRaisesRegex(RuntimeError, "build failed"):
+                self.cli("--reinstall-all")
+            self.m["offer_reboot"].assert_not_called()
+        self.check_restored()
+        self.cli("--enable")
+        self.assertTrue(self.m["ACTIVE"].exists())
+
+    def test_reinstall_without_active_profile_and_saved_protocols(self):
+        with patch.dict(self.m, install=Mock(), offer_reboot=Mock()):
+            self.cli("--reinstall-all")
+            self.m["install"].assert_called_once_with(list(self.m["integrations"].catalog()), [])
+            self.m["write"](self.m["DISABLED"], {"folder": "previous"})
+            self.m["write"](self.m["STORE"] / "previous/inventory.json", {"protocols": ["game=123"]})
+            self.cli("--reinstall-all")
+            self.assertEqual(self.m["install"].call_args.args[1], ["game=123"])
+            self.cli("--reinstall-all", "--heroic-protocol", "game=456")
+            self.assertEqual(self.m["install"].call_args.args[1], ["game=456"])
+            self.m["offer_reboot"].assert_not_called()
 
     def test_reboot_only_after_confirmed_profile_change(self):
         with patch("sys.stdin", isatty=Mock(return_value=True)), \
@@ -576,7 +620,7 @@ class ProfileTest(unittest.TestCase):
         self.assertFalse(widgets["compact"])
         self.assertTrue(widgets["grid"])
         self.assertEqual(widgets["cards"], ["clock"])
-        self.assertTrue(widgets["clockSeconds"])
+        self.assertFalse(widgets["clockSeconds"])
         self.assertEqual(widgets["timeFormat"], "24h")
         self.assertNotIn("clockZones", widgets)
         self.assertEqual(cfg["bar"]["background"], "opaque")
@@ -678,6 +722,7 @@ class ProfileTest(unittest.TestCase):
         self.assertIn("omarchy.workspaces", cfg["disabledPlugins"])
         dock = next(item for item in cfg["plugins"] if item["id"] == "odock")
         apps, pinned = dock["items"]
+        self.assertEqual(apps["label"], "Apps")
         self.assertEqual(apps["exec"], f"omarchy-shell shell toggle {launchpad}")
         self.assertEqual(pinned, {"desktop": "firefox"})
         self.assertEqual(self.m["configure"](cfg, manifests), cfg)
@@ -1175,6 +1220,7 @@ class ProfileTest(unittest.TestCase):
                           return_value=Mock(returncode=0, stdout="", stderr="")):
             self.cli("--dry-run")
             self.cli("--install-all", "--dry-run")
+            self.cli("--reinstall-all", "--dry-run")
         self.m["install_packages"].assert_not_called()
         self.assertFalse(self.m["STORE"].exists())
         self.m["prepare"].assert_not_called()
@@ -1252,6 +1298,103 @@ class ProfileTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "incompatible"):
             self.m["adapt_menu"](menu)
         self.assertEqual(menu.read_text(), "changed upstream")
+
+    def test_notification_and_switcher_adapters_refuse_drift(self):
+        folder = self.home / "notify"
+        for name in [*self.m["NOTIFY_UPSTREAM"], "Service.qml", "Switcher.qml"]:
+            self.m["write"](folder / name, "import QtQuick\nchanged upstream\n")
+        for adapter, target in ((self.m["adapt_notifications"], folder),
+                                (self.m["adapt_switcher"], folder / "Switcher.qml")):
+            with self.assertRaisesRegex(RuntimeError, "Incompatible"):
+                adapter(target)
+        for path in folder.iterdir():
+            self.assertEqual(path.read_text(), "import QtQuick\nchanged upstream\n")
+
+    def test_shell_theme_rejects_unknown_source(self):
+        island = self.home / self.m["ISLAND"] / "Island.qml"
+        self.m["write"](island, "changed upstream")
+        with self.assertRaisesRegex(RuntimeError, "Incompatible shell theme"):
+            self.m["shell_theme"].adapt(self.home, self.m["ISLAND"], self.m["LAUNCHPAD"])
+        self.assertEqual(island.read_text(), "changed upstream")
+
+    def test_adapters_apply_to_pinned_sources(self):
+        upstream = Path(os.getenv("OMAFLOAT_PLUGIN_SOURCES") or "/nonexistent")
+        if not upstream.is_dir():
+            self.skipTest("Set OMAFLOAT_PLUGIN_SOURCES to a folder with the pinned plugins")
+        for name in ("jovibe.notify-center", "zc.app-switcher", "odock", self.m["TOP_MENU"], self.m["ISLAND"], self.m["LAUNCHPAD"]):
+            shutil.copytree(upstream / name, self.home / name, ignore=shutil.ignore_patterns(".git"))
+        self.m["integrate"](self.home)
+        self.assertIn('import "../../../omafloat/icons" as OmaFloat',
+                      (self.home / "odock/Dock.qml").read_text())
+        self.assertIn('import "../../../../omafloat/icons" as OmaFloat',
+                      (self.home / self.m["ISLAND"] / "services/MusicService.qml").read_text())
+        island = (self.home / self.m["ISLAND"] / "Island.qml").read_text()
+        palette = (self.home / self.m["ISLAND"] / "components/Theme.qml").read_text()
+        grid = (self.home / self.m["LAUNCHPAD"] / "Launchpad.qml").read_text()
+        for key in ("peekOnTrackChange", "peekOnAgentDone", "autoExpandPermission", "ambient", "ambientAudio"):
+            self.assertIn(f"{key}: false,", island)
+        self.assertIn('island.peek("agent:" + request.agent', island)
+        self.assertNotIn('island.openPage("timer", "alert")', island)
+        self.assertIn('"alarm-symbolic"', island)
+        dock_item = (self.home / "odock/DockItem.qml").read_text()
+        self.assertNotIn("bounceAnim", dock_item)
+        self.assertIn("id: launchTap", dock_item)
+        self.assertIn("launchTap.pressed", dock_item)
+        self.assertEqual(dock_item.count("cell.dock.activate(cell.modelData, cell.entry)"), 1)
+        service = (self.home / "jovibe.notify-center/Service.qml").read_text()
+        self.assertIn("if (dnd || quiet)", service)
+        if shutil.which("node"):
+            # Exercise the expression emitted into the staged QML.
+            expression = service.split("const quiet = ", 1)[1].split("if (dnd || quiet)", 1)[0]
+            subprocess.run(["node", "-e", """
+                const assert = require("node:assert/strict");
+                function quiet(urgency, overrides = {}, index = -1) {
+                    const notification = {urgency};
+                    const snapshot = {actionsJson:"[]", transient:false, url:"", ...overrides};
+                    return (""" + expression + """);
+                }
+                assert.equal(quiet(0), true);
+                for (const level of [1, 2, undefined]) assert.equal(quiet(level), false);
+                for (const row of [{transient:true}, {url:"file:///tmp"}, {actionsJson:"[{}]"}])
+                    assert.equal(quiet(0, row), false);
+                assert.equal(quiet(0, {}, 0), false);
+            """], check=True)
+        self.assertIn("userConfig.appearance === undefined", island)
+        self.assertIn("Commons.Style.reduceMotion ||", island)
+        self.assertIn("island.userConfig.lightColor ??", island)
+        self.assertIn("followShell ? Commons.Color.popups.text", palette)
+        for text in (grid, palette):
+            self.assertIn("Commons.Style.font.family", text)
+            self.assertIn("Commons.Style.duration(", text)
+        self.assertIn("tile.isSelected && !root.editMode ? Commons.Color.menu.selectedText", grid)
+        self.assertIn("tile.isSelected && !root.editMode ? Commons.Color.menu.selectedBackground", grid)
+        self.assertNotIn('color: "#ffffff"', grid)
+        self.assertNotIn("Commons.Commons", grid)
+        dock = (self.home / "odock/Dock.qml").read_text()
+        preview = (self.home / "odock/Expose.qml").read_text()
+        self.assertNotIn("card.modelData.setMinimized", preview)
+        self.assertEqual(preview.count('expose.dock.omaAction("activate", card.modelData)'), 1)
+        self.assertIn('root.omaAction("activate", wins[0])', dock)
+        self.assertIn('win.setMinimized(false)', dock)
+        self.assertIn('desktop.py", "activate", address', (self.home / "zc.app-switcher/Switcher.qml").read_text())
+        self.assertNotIn('"#f5f5f7"', (self.home / "zc.app-switcher/Switcher.qml").read_text())
+
+    def test_theme_colors_are_qualified_for_qt_6_12(self):
+        widget = self.home / "p/Widget.qml"
+        other = self.home / "p/Other.qml"
+        self.m["write"](widget, "import QtQuick\nimport qs.Commons\n\nItem {\n"
+                        "  color: Color.popups.text\n  border.color: Commons.Color.accent\n"
+                        "  Connections { target: Color }\n}\n")
+        self.m["write"](other, "import QtQuick\nItem { color: Color.transparent('red', 0.5) }\n")
+        self.m["qualify_colors"](widget.parent)
+        adapted = widget.read_text()
+        self.assertIn("import qs.Commons\nimport qs.Commons as Commons\n", adapted)
+        self.assertIn("color: Commons.Color.popups.text", adapted)
+        self.assertIn("target: Commons.Color }", adapted)
+        self.assertNotIn("Commons.Commons", adapted)
+        self.m["qualify_colors"](widget.parent)
+        self.assertEqual(widget.read_text(), adapted)
+        self.assertNotIn("Commons", other.read_text())
 
     def test_desktop_preserves_minimized_windows(self):
         perform = runpy.run_path(str(ROOT / "profile/desktop.py"))["perform"]

@@ -13,6 +13,32 @@ local function theme()
   return colors
 end
 
+-- WCAG contrast of the foreground at this opacity over the background.
+local function contrast(foreground, background, alpha)
+  local function luminance(hex, under)
+    local total = 0
+    for i, weight in ipairs({ 0.2126, 0.7152, 0.0722 }) do
+      local c = tonumber(hex:sub(i * 2 - 1, i * 2), 16)
+      if under then c = c * alpha + tonumber(under:sub(i * 2 - 1, i * 2), 16) * (1 - alpha) end
+      c = c / 255
+      total = total + weight * (c <= 0.04045 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4)
+    end
+    return total
+  end
+  local a, b = luminance(foreground, background) + 0.05, luminance(background) + 0.05
+  return math.max(a, b) / math.min(a, b)
+end
+
+-- The faded title of an unfocused window stays readable on every theme and on
+-- weak or mirrored screens: at least 70% opacity, more where 4.5:1 needs it.
+local function title_alpha(foreground, background)
+  local percent = 70
+  while percent < 100 and contrast(foreground, background, percent / 100) < 4.5 do
+    percent = percent + 5
+  end
+  return string.format("%02x", math.floor(percent * 255 / 100 + 0.5))
+end
+
 -- Keep the Omarchy renderer, button actions and CSD exclusions.
 if hl.plugin.hyprbars then
   local colors = theme()
@@ -27,7 +53,7 @@ if hl.plugin.hyprbars then
     -- unfocused bar sinks into the window and its title fades.
     bar_color_inactive = "rgb(" .. background .. ")",
   } } })
-  hl.window_rule({ match = { focus = false }, ["hyprbars:title_color"] = "rgba(" .. foreground .. "80)" })
+  hl.window_rule({ match = { focus = false }, ["hyprbars:title_color"] = "rgba(" .. foreground .. title_alpha(foreground, background) .. ")" })
 end
 
 hl.config({ general = { snap = { enabled = true } } })
@@ -71,9 +97,9 @@ end
 o.bind("SUPER + E", "OmaFloat: all windows", overview)
 if omarchy_default_bindings ~= false then
   -- The stock Apps shortcut targets omarchy.dock, disabled by the profile.
-  o.rebind("SUPER + ALT + SPACE", "OmaFloat: Launchpad", { panel = "io.github.andyweiboan.launchpad" })
+  o.rebind("SUPER + ALT + SPACE", "OmaFloat: Apps", { panel = "io.github.andyweiboan.launchpad" })
 end
-o.bind("SUPER + SHIFT + E", "OmaFloat: Spotlight",
+o.bind("SUPER + SHIFT + E", "OmaFloat: Search",
   "omarchy-shell shell toggle io.github.maajix.spotlight '{}'")
 o.bind("SUPER + D", "OmaFloat: show desktop", 'python3 "$HOME/.config/omafloat/desktop.py" desktop')
 

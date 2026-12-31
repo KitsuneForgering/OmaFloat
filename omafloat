@@ -3,6 +3,7 @@
 import argparse
 import copy
 import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,8 @@ sys.path.insert(0, str(HERE / "profile"))
 import native
 import layout
 import integrations
+import shell_theme
+import iconforge
 from build_cache import BuildCache
 
 HOME = Path.home()
@@ -116,6 +119,87 @@ def checkout(path, repo, revision):
         raise RuntimeError(f"Unexpected revision for {repo}")
 
 
+# Upstream files of jovibe.notify-center that profile/notify replaces.
+NOTIFY_UPSTREAM = {
+    "Panel.qml": "67fc7b14912d09eaee0cd378afceee9a564679318e7765a7d4e7bdcf98575070",
+    "NotificationCard.qml": "e9e0e356444c8425afeb0b473fdf72f4155a7367f80c69148c851242575de355",
+}
+
+# The app switcher ships a fixed look. Each literal, how often it appears, and
+# the theme color that takes its place.
+SWITCHER_COLORS = (
+    ('"#f036363a"', 1, "Commons.Color.popups.background"),
+    ('"#45ffffff"', 1, "Commons.Color.popups.border"),
+    ('"#36ffffff"', 1, "Util.alpha(Commons.Color.popups.text, 0.18)"),
+    ('"#f5f5f7"', 2, "Commons.Color.popups.text"),
+    ('"#68686d"', 1, "Commons.Color.popups.background"),
+    ('"#90ffffff"', 1, "Commons.Color.popups.border"),
+    ('"#ffffff"', 1, "Commons.Color.popups.text"),
+    ('"#28ffffff"', 1, "Util.alpha(Commons.Color.popups.text, 0.16)"),
+    ('"#30ffffff"', 1, "Util.alpha(Commons.Color.popups.text, 0.14)"),
+    ('"#bcbcc3"', 1, "Util.alpha(Commons.Color.popups.text, 0.8)"),
+    ('"#70ffffff"', 1, "Util.alpha(Commons.Color.popups.text, 0.45)"),
+    ("radius: 20\n", 1, "radius: Style.cornerRadius\n"),
+    ('"UbuntuMono Nerd Font"', 4, "Style.font.family"),
+)
+
+
+def adapt_switcher(path):
+    text = path.read_text()
+    for original, count, replacement in (("import QtQuick\n", 1, "import QtQuick\nimport qs.Commons\nimport qs.Commons as Commons\n"),
+                                         *SWITCHER_COLORS):
+        if text.count(original) != count:
+            raise RuntimeError(f"Incompatible adapter for {path}")
+        text = text.replace(original, replacement)
+    path.write_text(text)
+
+
+def adapt_notifications(folder):
+    """Give the notification center Omarchy's look. Refuse any upstream drift."""
+    for name, digest in NOTIFY_UPSTREAM.items():
+        if hashlib.sha256((folder / name).read_bytes()).hexdigest() != digest:
+            raise RuntimeError(f"Incompatible adapter for {folder / name}")
+    service = folder / "Service.qml"
+    text = service.read_text()
+    # Cards behind the front one take its height, so only their edge peeks out.
+    for original, replacement in (
+            ("    if (dnd) {\n      // DND still records what was missed; the reader sees it in the center.",
+             """    // Passive updates can wait in history. Keep interactive and transient alerts visible.
+    const quiet = notification.urgency === 0 && !snapshot.transient &&
+                  snapshot.actionsJson === "[]" && !snapshot.url && index < 0
+    if (dnd || quiet) {"""),
+            ("              width: slot.width\n",
+             "              width: slot.width\n"
+             "              height: slot.depth === 0 ? implicitHeight : service.frontCardHeight\n"),
+            ("        radius: height / 2\n", "        radius: Style.cornerRadius\n")):
+        if text.count(original) != 1:
+            raise RuntimeError(f"Incompatible adapter for {service}")
+        text = text.replace(original, replacement)
+    service.write_text(text)
+    for name in NOTIFY_UPSTREAM:
+        shutil.copyfile(HERE / "profile/notify" / name, folder / name)
+
+
+def qualify_colors(plugins):
+    """Qt 6.12 added QtQuick.Color, which hides the theme's Color singleton.
+
+    A plugin reading a bare Color.popups gets undefined and loses the theme.
+    Qualify those reads the way Omarchy's own shell does.
+    """
+    for path in plugins.rglob("*.qml"):
+        text = path.read_text()
+        plain = re.search(r"^import qs\.Commons[ \t]*\n", text, re.MULTILINE)
+        if not plain:
+            continue
+        adapted, found = re.subn(r"(?<![\w.])Color(?=\.[a-z_])|(?<=target: )Color\b",
+                                 "Commons.Color", text)
+        if not found:
+            continue
+        if not re.search(r"^import qs\.Commons as Commons\b", adapted, re.MULTILINE):
+            adapted = adapted[:plain.end()] + "import qs.Commons as Commons\n" + adapted[plain.end():]
+        path.write_text(adapted)
+
+
 def integrate(plugins):
     """Small patches to pinned QML copies. Refuse any upstream drift."""
     def replace(path, original, replacement):
@@ -130,7 +214,15 @@ def integrate(plugins):
     fn = "function activate(item, entry) {"
     replace(qml, fn, """function omaAction(action, win) {
     const top = Hyprland.toplevels.values.find(t => t.wayland === win)
-    if (!top) { if (action === "activate") win.activate(); return }
+    if (!top) {
+      if (action === "activate") {
+        if (win.minimized && win.setMinimized) win.setMinimized(false)
+        win.activate()
+      } else if (action === "minimize" && win.setMinimized) {
+        win.setMinimized(true)
+      }
+      return
+    }
     const address = String(top.address).replace(/^(?!0x)/, "0x")
     Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/.config/omafloat/desktop.py", action, address])
   }
@@ -140,7 +232,10 @@ def integrate(plugins):
     replace(qml, "wins[0].activate()", 'root.omaAction("activate", wins[0])')
     replace(qml, "target.activate()", 'root.omaAction("activate", target)')
     replace(menu, "theWins[row.winIndex].activate()", 'menu.dock.omaAction("activate", theWins[row.winIndex])')
-    replace(dock / "Expose.qml", "card.modelData.activate()", 'expose.dock.omaAction("activate", card.modelData)')
+    # Let desktop.py read the original workspace and tags before any restore.
+    replace(dock / "Expose.qml",
+            "if (card.modelData.setMinimized) card.modelData.setMinimized(false)\n"
+            "                  card.modelData.activate()", 'expose.dock.omaAction("activate", card.modelData)')
     anchor = 'if (wins.length > 1) {'
     replace(menu, anchor, """if (wins.length > 0) {
       out.push({kind: "action", label: "Hide Application", act: "hide", glyph: "−"})
@@ -157,8 +252,13 @@ def integrate(plugins):
             "hl.dsp.focus({window=" + JSON.stringify("address:" + address) + "})"));''',
             '''if (address) Quickshell.execDetached(["python3", Quickshell.env("HOME")
             + "/.config/omafloat/desktop.py", "activate", address]);''')
+    adapt_switcher(plugins / "zc.app-switcher/Switcher.qml")
+    adapt_notifications(plugins / "jovibe.notify-center")
     bridge = plugins / "com.lefteros.somnius.oma-top-menu/bin/omarchy-global-menu-bridge"
     adapt_menu(bridge)
+    shell_theme.adapt(plugins, ISLAND, LAUNCHPAD)
+    shell_theme.adapt_icons(plugins)
+    qualify_colors(plugins)
 
 
 def adapt_menu(bridge):
@@ -234,6 +334,7 @@ def prepare(stage, rows, cache):
         component.save()
     write(profile / "abi.json", {"abi": cache.abi, "modules": modules})
     integrate(plugins)
+    iconforge.build(profile)
     return manifests
 
 
@@ -763,6 +864,7 @@ def restore(folder):
               sep="\n", file=sys.stderr)
     else:
         print("Previous profile restored.")
+    return warnings
 
 
 def configure_island(mode):
@@ -820,9 +922,21 @@ def disable():
     if state["phase"] != "installed":
         raise RuntimeError("Installation interrupted. Run omafloat --uninstall.")
     folder = STORE / state["folder"]
-    restore(folder)
+    warnings = restore(folder)
     write(DISABLED, {"folder": folder.name})
     print("OmaFloat disabled. Run omafloat --enable to use it again without rebuilding.")
+    return warnings
+
+
+def reinstall_all(extras, protocols):
+    # Keep the previous build recoverable until install() commits the new one.
+    marker = ACTIVE if ACTIVE.exists() else DISABLED
+    if marker.exists() and not protocols:
+        previous = STORE / read(marker)["folder"]
+        protocols = read(previous / "inventory.json").get("protocols", [])
+    if ACTIVE.exists() and disable():
+        raise RuntimeError("Reinstallation stopped due to warnings while restoring Omarchy.")
+    install(extras, protocols)
 
 
 def enable():
@@ -1028,10 +1142,16 @@ def menu():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    for action, help_text in (("audit", "inspect icon coverage without writing files"),
+                              ("sync", "generate missing Papercraft icons in the private cache"),
+                              ("report", "show the last icon sync report")):
+        mode.add_argument("--icons-" + action, dest="icons", action="store_const", const=action, help=help_text)
     mode.add_argument("--menu", action="store_true", help="open the interactive menu (default in a terminal)")
     mode.add_argument("--install", action="store_true", help="install the base profile")
     mode.add_argument("--install-all", action="store_true",
                       help="install the profile with all optional integrations")
+    mode.add_argument("--reinstall-all", action="store_true",
+                      help="restore Omarchy and install all integrations without prompting for reboot")
     mode.add_argument("--uninstall", action="store_true",
                       help="remove OmaFloat and restore your previous Omarchy settings")
     mode.add_argument("--enable", action="store_true", help="enable a disabled profile without rebuilding")
@@ -1063,19 +1183,24 @@ def main():
         if not selection:
             return
         args = parser.parse_args(selection)
-    installing = args.install or args.install_all
-    other = args.uninstall or args.enable or args.disable or args.effects or args.tool is not None
+    installing = args.install or args.install_all or args.reinstall_all
+    other = args.icons or args.uninstall or args.enable or args.disable or args.effects or args.tool is not None
     if other and (args.dry_run or args.extras or args.heroic_protocol):
         parser.error("--dry-run, --with and --heroic-protocol only apply to installation")
     if not (installing or other or args.dry_run):
         parser.error("choose an action such as --install or --dry-run")
+    if args.icons:
+        if args.icons == "sync" and os.geteuid() == 0:
+            raise RuntimeError("Run as the desktop user without sudo.")
+        iconforge.command(args.icons)
+        return
     if args.tool is not None:
         if not args.tool:
             parser.error("use --tool NAME [arguments]")
         integrations.execute(PROFILE, args.tool[0], args.tool[1:])
         return
     extras = list(filter(None, args.extras.split(",")))
-    if args.install_all:
+    if args.install_all or args.reinstall_all:
         extras += [name for name in integrations.catalog() if name not in extras]
     if args.heroic_protocol and "heroic" not in extras:
         extras.append("heroic")
@@ -1084,6 +1209,8 @@ def main():
         raise ValueError(f"Unknown integration: {', '.join(unknown)}. "
                          f"Available integrations: {', '.join(integrations.catalog())}")
     if args.dry_run:
+        if args.reinstall_all:
+            print("Restore any active profile, then install all integrations without rebooting.")
         selected = integrations.plan(extras, strict=False)
         registrations = [] if ACTIVE.exists() or not args.heroic_protocol else [
             DATA / "applications" / f"omafloat-heroic-{pair.partition('=')[0]}.desktop"
@@ -1096,6 +1223,9 @@ def main():
     STORE.mkdir(parents=True, exist_ok=True)
     with (STORE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.reinstall_all:
+            reinstall_all(extras, args.heroic_protocol)
+            return
         if args.effects:
             effects(args.effects)
             print(f"Visual effects set to {args.effects}.")

@@ -1,0 +1,2 @@
+module icons
+singleton AppIcons 1.0 AppIcons.qml

@@ -20,6 +20,8 @@ core repo libinput
 core repo libxkbcommon
 core repo pango
 core repo cairo
+core repo librsvg
+core repo libpng
 core repo aquamarine
 core repo hyprutils
 core repo hyprcursor
