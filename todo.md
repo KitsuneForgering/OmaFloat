@@ -2,7 +2,7 @@
 
 Perfil opcional para usar o Omarchy com janelas flutuantes por padrão. O fluxo deve ser confortável com o mouse, preservar os atalhos de teclado e permitir voltar ao mosaico (*tiling*) a qualquer momento.
 
-Tiger e Leopard são referências de interação e hierarquia visual. O OmaFloat deve preservar a identidade visual, os temas, os aplicativos nativos e o mecanismo de atualização do Omarchy. O escopo se limita a configurações, dotfiles, componentes Quickshell e plugins integrados ao desktop existente. Ficam fora do escopo criar outro compositor, criar outro ambiente gráfico ou reproduzir a aparência do macOS.
+Tiger e Leopard são referências de interação. A hierarquia visual e os controles seguem o Omarchy. O OmaFloat deve preservar a identidade visual, os temas, os aplicativos nativos e o mecanismo de atualização do Omarchy. O escopo se limita a configurações, dotfiles, componentes Quickshell e plugins integrados ao desktop existente. Ficam fora do escopo criar outro compositor, criar outro ambiente gráfico ou reproduzir a aparência do macOS.
 
 ## Próximas melhorias a partir da 0.1.3
 
@@ -111,6 +111,14 @@ A confirmar em sessão:
 - [ ] Player ativo entre Dynamic Island, Glass Player, OmaWidgets, Devices e Audio Control.
 - [ ] Quem escreve telas entre Lacquer, OmaSettings, painel do Omarchy e HyprDynamicMonitors.
 - [ ] Licença do hypr-kinetic-scroll, que não publica arquivo de licença.
+
+## Temas, notificações e telas — 2026-12-31
+
+Testado: `unittest` (76) e painel renderizado fora da tela, com serviço falso, no tema atual e no Catppuccin Latte. Nada foi instalado na sessão.
+
+- [ ] Reinstalar e conferir em sessão o centro de notificações, os popups empilhados, o teclado do painel, o Alt+Tab e o dock em um tema claro e um escuro.
+- [ ] Validar em sessão a troca de tema claro/escuro na ilha e no Launchpad. Conferir a seleção por mouse e teclado, a preferência explícita da ilha e o comportamento com animações desligadas.
+- [ ] Samsung 1600×900 espelhando o notebook 1920×1080: a imagem é reduzida e perde nitidez. A tela é responsabilidade do Omarchy. Comparar espelhar em 1600×900 nas duas telas com estender.
 
 ## Sessão real em 2026-12-27
 

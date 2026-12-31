@@ -17,7 +17,7 @@ OmaFloat opens windows with title bars on [Omarchy](https://omarchy.org). Drag t
 - Floating windows by default, with close, maximize and minimize controls in the title bar
 - A dock, a global menu and a workspace indicator that shows the apps on each workspace
 - Keyboard snapping to the left half, right half or the whole usable area
-- A window overview, an application grid and a Spotlight-style search
+- A window overview, an application grid and a search panel
 - One shortcut to switch between floating and tiling, remembered across reboots
 - A reversible install: `--disable` and `--uninstall` restore your previous setup
 
@@ -27,7 +27,7 @@ OmaFloat opens windows with title bars on [Omarchy](https://omarchy.org). Drag t
 
 [Watch the same demo as MP4](docs/media/demo.mp4) (11 seconds, no audio). It was recorded on a live session. The snap shortcuts were sent by a virtual keyboard; window placement and focus changes were scripted.
 
-Choose **Apps** from the Super+Space menu to open Launchpad, then type to filter the grid.
+Choose **Apps** from the Super+Space menu to open the app grid, then type to filter the grid.
 
 ![The application grid filtered by the word "oma"](docs/media/launchpad.png)
 
@@ -86,9 +86,9 @@ Run `--enable` in a working Omarchy session. If the graphical session is broken,
 | --- | --- |
 | Super+L | Switch the desktop between floating and tiling |
 | Super+E | All windows (overview). See [known issues](#known-issues) |
-| Super+Shift+E | Spotlight |
-| Super+Space → Apps | Open Launchpad from the Omarchy menu |
-| Super+Alt+Space | Open Launchpad directly |
+| Super+Shift+E | Search |
+| Super+Space → Apps | Open the app grid from the Omarchy menu |
+| Super+Alt+Space | Open the app grid directly |
 | Super+D | Show the desktop, or bring the windows back |
 | Super+Ctrl+Alt+Left / Right | Snap the floating window to a half |
 | Super+Ctrl+Alt+Up | Fill the screen |
@@ -125,11 +125,14 @@ The automated tests simulate Hyprland and the desktop services. [todo.md](todo.m
 | `omafloat`, `omafloat --menu` | Open the interactive menu (without a terminal, `omafloat` prints help) |
 | `omafloat --install` | Install and activate the base profile |
 | `omafloat --install-all` | Install with all ten optional integrations |
+| `omafloat --reinstall-all` | Restore Omarchy, then install every optional integration without a reboot prompt |
 | `omafloat --disable` | Restore Omarchy, keep the build |
 | `omafloat --enable` | Turn a disabled profile back on |
 | `omafloat --uninstall` | Restore Omarchy and end the profile |
 | `omafloat --effects standard\|reduced\|full` | Choose the visual effects |
 | `--dry-run` | Show the plan without changing anything; works with `--install-all` and `--with` |
+
+`--reinstall-all` keeps saved Heroic protocols unless you supply replacements. With no active profile it performs a full install. The shell and Hyprland reload during the switch. If the new build fails, the previous build remains available through `--enable` when the lockfiles still match. Preview with `./omafloat --reinstall-all --dry-run`.
 
 To drop the `./` prefix in the current terminal, run `export PATH="$PWD:$PATH"` in the project folder.
 
@@ -182,15 +185,39 @@ xembsni and wl-clip-persist run as temporary user services tied to the session, 
 
 ## Bar, dock and apps
 
+Low-urgency notifications go straight to history unless they are transient, contain actions or a link, or update a visible popup. Normal and critical alerts keep their usual behavior. Do Not Disturb and app mute settings still apply.
+
+By default, track changes and completed agent tasks update the island quietly. Permission requests show a brief banner. Timers keep their alarm and notification without opening a panel. The island still honors explicit settings in `~/.config/omarchy/dynamic-island.json`, including `peekOnTrackChange`, `peekOnAgentDone`, `autoExpandPermission`, `ambient`, `ambientAudio` and `animateIntro`.
+
+App icons follow the set selected with `omarchy icons set` and the colors drawn by the current theme. The dock, app grid, Alt+Tab, Spaces and other panels share one index of the user's scalable application icons. A theme change refreshes the artwork in place. Explicit image paths and file previews remain intact.
+
+### Iconforge
+
+When Papercraft is selected, the shell checks for missing app icons on startup, after application changes and when Omarchy refreshes its icons. The installer builds the C converter. The shell runs it on demand, with no persistent service.
+
+| Command | Result |
+| --- | --- |
+| `./omafloat --icons-audit` | Check visible desktop entries without changing files |
+| `./omafloat --icons-sync` | Refresh missing icons and print coverage |
+| `./omafloat --icons-report` | Read the last saved report |
+
+User icons and official drawings take priority. Iconforge keeps simple SVG paths, traces PNGs and complex SVGs with up to five colors, and renders the templates through Omarchy's icon palette. Fine details may be simplified. An unsupported or missing source leaves the usual desktop fallback in place.
+
+The cache lives under `$XDG_CACHE_HOME/omafloat/iconforge` (normally `~/.cache/omafloat/iconforge`). Only the adapted OmaFloat panels read it. Switching icon sets, disabling or uninstalling the profile leaves the cache on disk and stops using the generated artwork. After updating from a build without the icon adapter, reinstall the profile to update the staged plugins.
+
+The app grid uses Omarchy's menu colors, selection and font. Dynamic Island follows the shell's popup palette by default. An explicit light or dark choice in the island takes precedence. Both plugins read the shell's motion preference. These adaptations run on staged plugin copies during installation.
+
 The Dynamic Island sits in the center, the global menu on the left, and [Spaces](https://github.com/tornikegomareli/omarchy-spaces) on the right before the tray. Hover a workspace to preview its windows, scroll to switch, right-click for settings. The tray holds the calendar, player and secondary controls.
 
 If your Omarchy layout includes **Agents**, OmaFloat places it on the right side of the bar before Bluetooth. Click it to check AI usage and limits. Your provider settings stay intact.
 
 Press Super+Space and select **Apps** to open [Launchpad](https://github.com/AndyWeiBoan/omarchy-launchpad). Type to filter, Tab to change page, Enter to open. You can still search for apps directly in the Omarchy menu. Disabling or removing OmaFloat restores the previous Apps action.
 
-The dock inherits the position and pinned apps of Omarchy's dock. It hides while the workspace has windows and comes back when the pointer touches its edge. It stays out on an empty workspace, unless Omarchy's dock is set to `hidden`; `always` does not keep it on screen. With the dock `off`, Omarchy's minimize command is unavailable too.
+On install and enable, the dock inherits Omarchy's position and keeps only pinned apps with visible desktop entries. After Apps, it groups pins by browser, file manager, terminal, agents, AppFlowy, Notion, Obsidian, Inkdrop, email, Element and Discord. Other pins follow in their original order. Omarchy's own pins stay unchanged.
 
-OmaWidgets starts with a 24-hour clock with seconds in the top-right grid. Compact tile sizes and column counts adapt to the shortest active screen. The portable [plugin settings](profile/plugin-settings.json) cover the bar, dock, global menu, Spaces, OmaWidgets, calendar and trackpad. Personal paths, pinned apps and extra time zones stay local.
+The dock hides while the workspace has windows and comes back when the pointer touches its edge. It stays out on an empty workspace, unless Omarchy's dock is set to `hidden`; `always` does not keep it on screen. With the dock `off`, Omarchy's minimize command is unavailable too.
+
+OmaWidgets starts with a 24-hour clock showing hours and minutes in the top-right grid. Compact tile sizes and column counts adapt to the shortest active screen. The portable [plugin settings](profile/plugin-settings.json) cover the bar, dock, global menu, Spaces, OmaWidgets, calendar and trackpad. Personal paths, pinned apps and extra time zones stay local.
 
 Alt+Tab switches apps and Alt+\` switches windows of the same app.
 

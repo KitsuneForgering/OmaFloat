@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- Added `--reinstall-all` to restore Omarchy and install all integrations in one run without a reboot prompt.
+
+- Iconforge adds local, theme-aware fallbacks for missing Papercraft application icons. Check coverage with `--icons-audit`, refresh with `--icons-sync` and read the last result with `--icons-report`.
+
+- App icons across the profile now use the Omarchy icon set and refresh when its artwork changes.
+
+- The island keeps routine updates compact, timers leave focus alone, and dock icons stay in place on launch. Passive low-urgency notifications go to history. New desktop clocks omit seconds.
+
+- Dynamic Island follows Omarchy's popup palette unless you choose an appearance. The app grid uses the shell menu's colors and selection. Both read the shell font and motion preference.
+
+- Dock previews now use the same restore and focus action as Alt+Tab, without first sending a separate unminimize request.
+
+- The dock and shortcut list use Apps for the app grid, and the search shortcut is labeled Search.
+- Third-party shell plugins follow the Omarchy theme again. Qt 6.12 added `QtQuick.Color`, which hid the theme's `Color` in their files. The installer now qualifies those reads in the staged copies.
+- The notification center and its popups use Omarchy's notification surface, borders, corners and type. The panel has All and Unread filters, day sections and keyboard navigation (arrows, Enter, X, D, M, U, S). The stacked view is gone.
+- The Alt+Tab switcher takes its colors, corners and font from the theme.
+- Unfocused window titles are at least 70% opaque, and more on themes where that is needed for a 4.5:1 contrast. They were 50%.
+- To apply the plugin changes, run `--uninstall` and then `--install` with your previous optional integrations. `--enable` reuses the old plugin copies.
+
 - Plugin defaults now live in `profile/plugin-settings.json`. The desktop starts with a 24-hour clock with seconds. Re-enabling the profile restores local Spaces and OmaWidgets settings and recalculates compact tile sizes.
 - Super+F now fills the monitor in floating mode. Confined Floats previously limited the window to 99% of the usable area. Hyprland now handles fullscreen and maximized sizes directly.
 - The built-in Agents widget stays visible on the right side of the bar when present in the original layout. OmaFloat preserves its settings.

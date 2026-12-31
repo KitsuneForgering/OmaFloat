@@ -1,4 +1,22 @@
-# Experiência: Omarchy flutuante comparado a Tiger e Leopard
+# Experiência de uso do OmaFloat
+
+O objetivo é que quem já usa Omarchy reconheça a própria mesa ao ativar o modo flutuante. Do macOS, aproveitamos ideias de interação como encontrar uma janela pela prévia e voltar à tarefa com o foco preservado. O tema e a tipografia vêm do Omarchy. A posição dos controles segue as escolhas do perfil.
+
+## Critérios para novas interações
+
+- **Abrir um aplicativo.** A grade se chama Apps no dock e nos atalhos, como no menu do Omarchy. A busca tem uma ação própria, Search.
+- **Localizar uma janela.** Abrir a visão geral, selecionar uma janela pelo mouse ou teclado e conferir o foco. Cancelar deve devolver o foco à janela anterior.
+- **Organizar a mesa.** Encaixar duas janelas e alternar entre flutuante e mosaico sem perder o workspace. Conferir se as ações continuam acessíveis nos temas claro e escuro.
+
+## Interações entre plugins
+
+- **ODock, Alt+Tab e menu global.** Selecionar a mesma janela minimizada pela prévia ou pelo teclado deve restaurá-la uma vez, trazê-la à frente e fazer o menu acompanhar o foco.
+- **Dynamic Island e barra.** Expandir os controles de mídia e voltar ao menu do aplicativo. Conferir se os cliques chegam ao menu e se a janela continua com foco.
+- **Dynamic Island, Glass Player e OmaWidgets.** Com dois players abertos, conferir se o título exibido corresponde ao destino de pausa e avanço em cada controle. Repetir após trocar a fonte e fechar o player ativo.
+
+Esses fluxos aguardam validação em sessão real.
+
+A tabela abaixo usa versões antigas do macOS como referência para avaliar essas tarefas.
 
 **Estado: rascunho.** A coluna do Omarchy vem da leitura do código ([omarchy.md](omarchy.md)). Nenhuma tarefa foi reproduzida em sessão. A entrega só fecha depois disso.
 
@@ -31,6 +49,6 @@ Barra de menus global obrigatória, aparência Aqua, Stacks e animações como r
 
 ## Divergências conhecidas
 
-- A ordem dos botões à esquerda fica fechar, mosaico, maximizar, minimizar. No Mac é fechar, minimizar, zoom. `add_button` só acrescenta, então mudar a ordem exigiria que o Omarchy permitisse configurá-la.
+- O perfil centraliza os títulos e mantém os controles à esquerda.
 - Quatro dedos para os lados troca de workspace no OmaFloat. No Omarchy padrão leva a janela junto.
 - Com gestos padrão desligados, o OmaFloat não registra gestos.
